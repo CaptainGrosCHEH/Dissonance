@@ -1,0 +1,152 @@
+# Historique des versions
+
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les numéros suivent
+`majeure.mineure.correctif`.
+
+## 1.12 — 2026-11-28
+
+**Ajouté**
+- **Confirmation de l'adresse e-mail à l'inscription** (Administration → Sécurité et anti-abus) :
+  le formulaire demande une adresse, un lien y est envoyé, le compte ne peut se connecter qu'après
+  l'avoir ouvert. « Renvoyer le lien de confirmation » sur la page de connexion ; une adresse ne
+  sert qu'à un compte ; option **domaines autorisés** (ex. réserver l'inscription aux adresses
+  `@exemple.fr`, sous-domaines compris) ; comptes jamais confirmés supprimés après 7 jours ;
+  confirmation manuelle par un administrateur (page Comptes, étiquette « e-mail non confirmé »).
+- L'adresse confirmée devient l'adresse de récupération du compte (« mot de passe oublié »).
+- Les applications XMPP (Conversations, Gajim…) voient le champ e-mail dans le formulaire
+  d'inscription (XEP-0077).
+- Plus de messages du serveur traduits (inscription, mot de passe oublié, droits…).
+
+## 1.11 — 2026-11-28
+
+**Ajouté**
+- **Langues de l'interface** : anglais complet en plus du français. Chacun choisit sa langue
+  (Statut et paramètres, ou page de connexion), mémorisée sur l'appareil.
+- **Administration → Langues** : langue par défaut du serveur (ou « automatique » = langue du
+  navigateur), liste des langues avec leur taux de traduction, téléchargement du modèle,
+  **import d'une nouvelle langue** (fichier JSON) ou correction d'une langue intégrée, suppression.
+  Les fichiers vont dans `data/lang/` (dépôt manuel possible).
+- Pluriels selon la langue (formes CLDR), dates et tailles au format de la langue, langues écrites
+  de droite à gauche (`_dir: rtl`), messages d'erreur du serveur traduits.
+- `README.en.md` (présentation en anglais) et [guide de traduction](docs/TRADUIRE.md).
+- Modèle de traduction généré à chaque construction (`client/public/lang/template.json`) avec le
+  nombre de textes manquants par langue ; test `tests/i18n.test.mjs`.
+
+**Modifié**
+- Quelques textes corrigés au passage (accords au pluriel : « 1 membre », « 2 réponses »…).
+
+## 1.10.1 — 2026-11-28 (sécurité)
+
+Audit de sécurité ; détail et justification dans [docs/AUDIT-SECURITE.md](docs/AUDIT-SECURITE.md).
+**Mise à jour recommandée.**
+
+**Corrigé**
+- Un compte ayant un rôle avec le droit « utilisateurs » pouvait créer un administrateur ou changer
+  le mot de passe / retirer la double authentification d'un administrateur (élévation de privilèges).
+- Un fichier chiffré (OMEMO) envoyé avec un type « page web » pouvait, ouvert dans un nouvel onglet,
+  exécuter du code avec les droits de l'application (XSS) ; même protection pour les avatars.
+- Une session ouverte avec un mot de passe d'application pouvait modifier la sécurité du compte
+  (e-mail de récupération, mots de passe d'application, double authentification) ; le changement
+  d'adresse e-mail demande désormais le mot de passe du compte.
+- Changer ou réinitialiser le mot de passe ferme désormais les autres sessions ouvertes.
+- Fédération : TLS obligatoire entre serveurs (sauf `-federation-insecure`), refus d'un serveur
+  distant se présentant sous un de nos domaines, pas de connexion vers des adresses internes
+  (SSRF) ; notifications push : contrôle de l'adresse au moment de la connexion, sans redirection.
+- Déni de service : délai maximal pour se connecter (3 min), délai d'inactivité des WebSockets avec
+  ping automatique, 50 connexions simultanées par adresse IP, délais du serveur HTTP (Slowloris),
+  taille et profondeur des stanzas limitées avant lecture complète, 20 envois de fichiers en attente
+  par compte.
+- Salons privés : les accusés de lecture et résultats de sondages ne sont plus lisibles par les
+  non-membres.
+
+**Ajouté**
+- En-têtes HTTP de sécurité : Content-Security-Policy stricte, `X-Frame-Options`, `nosniff`,
+  `Referrer-Policy`, `Permissions-Policy`, HSTS en HTTPS.
+- Option `source-url` et lien « code source » dans les paramètres (licence AGPL-3.0).
+- SCRAM : 10 000 itérations pour les nouveaux mots de passe (4096 avant).
+- Fichier de configuration créé en `0600`, base SQLite en `0600`.
+- Tests de non-régression : `tests/security-audit.test.mjs`, `server/security_audit_test.go`.
+
+## 1.10 — 2026-11
+
+**Nom** : l'application s'appelle désormais **Dissonance** (fichier de configuration `dissonance.ini`,
+l'ancien `xmppchat.ini` est encore lu ; binaires `dissonance-…`).
+
+**OMEMO 2** (`urn:xmpp:omemo:2`, la version actuelle de XEP-0384 : Gajim, Dino 0.5, Kaidan…) en plus
+d'OMEMO 0.3 — voir « Chiffrement de bout en bout » plus bas.
+
+**Salons et conversations**
+- **Messages épinglés** dans les salons (bouton punaise d'un message, réservé aux modérateurs ; punaise
+  de l'en-tête pour la liste, visible de tous) ;
+- **Fils de discussion** (XEP-0201) : « Répondre dans un fil » ouvre un panneau latéral, le message de
+  départ affiche le nombre de réponses ;
+- **Sondages** (bouton du champ de saisie) : choix unique ou multiple, résultats en direct, anonymes ou
+  non, clôture par l'auteur ou un modérateur ; le serveur compte les votes (un vote par compte) ;
+- **« en train d'écrire… »** dans les salons et **« Vu par … »** (petits avatars sous le dernier message
+  lu, « Lu » en privé). Chacun peut les désactiver (Statut et paramètres, deux cases à cocher) : qui ne
+  partage pas ses accusés de lecture ne voit pas ceux des autres.
+
+**Rôles du serveur** (Administration → Rôles) : rôles personnalisés (nom, couleur) avec des droits
+choisis parmi utilisateurs, sessions, signalements, salons, invitations, annonces, fichiers, émojis,
+journal. Un « modérateur » peut ainsi traiter les signalements sans être administrateur ; le menu
+d'administration n'affiche que ce que le rôle permet, et le serveur le vérifie.
+
+**Fichiers** (Administration → Fichiers) : liste des fichiers envoyés (par compte, taille, date),
+suppression, **quota par compte** (valeur par défaut `upload-quota-mb`, ou propre à un compte),
+**espace utilisé par compte**, **effacement automatique** des fichiers de plus de N jours, recalcul de
+l'espace utilisé.
+
+**Supervision**
+- `/metrics` : métriques **Prometheus** (comptes, connexions web/natives/fédération, salons, appels,
+  messages, fichiers, mémoire, base de données…). Accessible depuis la machine du serveur, ou ailleurs
+  avec le jeton défini dans Administration → Réglages → Supervision
+  (`Authorization: Bearer <jeton>` ou `?token=<jeton>`) ;
+- `/status` : page d'état publique pour Uptime Kuma, Gatus… : `200 {"status":"ok",…}` ou `503`
+  si la base de données ne répond plus.
+
+## 1.9
+
+**Messages**
+- **Modifier** (bouton, ou ↑ dans le champ vide), **supprimer** pour tout le monde (XEP-0308,
+  XEP-0424 : le texte est effacé de l'archive du serveur), **répondre** avec citation cliquable
+  (XEP-0461), **@mentions** avec suggestions, mise en évidence et pastille « @ » ;
+- **Recherche dans l'historique** (loupe en haut d'une conversation) : mots (accents ignorés),
+  auteur, dates ; les messages chiffrés sont cherchés dans le navigateur, le serveur ne peut pas les lire ;
+- Avec SQLite/MariaDB, l'historique n'est plus chargé en mémoire : il est interrogé directement en base.
+
+**Salons**
+- Rôles et permissions : rendre muet (5 min à 7 jours, ou jusqu'à nouvel ordre), exclure et bannir
+  avec une raison, salon modéré (seuls les membres écrivent), mode lent, **catégories** de salons ;
+- Salons vocaux : « qui peut parler » (tout le monde, ou les membres — les autres écoutent),
+  appliqué par le serveur ; modération des messages (XEP-0425).
+
+**Vocal** (Paramètres → Voix et micro)
+- Appuyer pour parler (touche au choix, ou bouton à maintenir sur mobile), choix du micro,
+  suppression du bruit, annulation de l'écho, porte de bruit avec vumètre ;
+- Volume de chaque personne (clic droit sur elle) ; son de l'écran partagé.
+
+**Émojis personnalisés, autocollants, GIF** — gérés dans l'administration.
+
+**Sécurité du compte** (Paramètres → Sécurité)
+- **Double authentification** par application de codes (FreeOTP, Aegis, Google/Microsoft
+  Authenticator…) avec QR code, 10 codes de secours, « faire confiance à cet appareil » ;
+- **Mots de passe d'application** pour les applications XMPP (elles ne savent pas demander le code) ;
+- Adresse e-mail et **mot de passe oublié** par e-mail ; changement de mot de passe ;
+  **téléchargement de ses données**.
+
+**Applications XMPP natives** : Conversations, Monal, Gajim, Dino, Siskin… se connectent sur le
+port **5222** (STARTTLS) ou **5223** (TLS direct), comme sur n'importe quel serveur XMPP.
+
+**Let's Encrypt automatique** : `-acme` obtient et renouvelle le certificat (voir plus bas).
+
+**Anti-abus** : limites par adresse IP, invitations, question anti-robots, signalements, bannissements.
+
+## Versions précédentes
+
+- **1.9.1** — fichier de configuration `dissonance.ini` (au lieu des options en ligne de commande).
+- **1.8** — SQLite par défaut ; le premier compte créé devient administrateur.
+- **1.7** — amis, partage d'écran, émojis et réactions, fédération avec les autres serveurs XMPP,
+  administration, tenue de charge 500–1000 utilisateurs.
+- **1.6** — tous les salons publics du serveur affichés automatiquement.
+- **1.5** — salons vocaux.
+- **1.4** — chiffrement OMEMO, MariaDB, binaires Windows.

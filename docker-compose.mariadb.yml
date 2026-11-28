@@ -1,0 +1,19 @@
+# MariaDB for the Dissonance server (and its SQL tests).
+#   docker compose -f docker-compose.mariadb.yml up -d
+services:
+  mariadb:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: change-moi-root
+      MARIADB_DATABASE: xmppchat
+      MARIADB_USER: xmpp
+      MARIADB_PASSWORD: change-moi
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin"]
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - ./scripts/mariadb-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+volumes:
+  mariadb-data:

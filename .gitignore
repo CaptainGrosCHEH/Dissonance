@@ -1,0 +1,33 @@
+# Construction
+/build/
+/client/node_modules/
+/client/package-lock.json
+/client/www/
+/client/dist/
+# application web copiée dans le serveur pour être intégrée au binaire (générée par client/build.mjs)
+/server/web/*
+!/server/web/.gitkeep
+/server/loadtest
+/server/xmppd
+__pycache__/
+
+# Données et secrets d'une installation : ne jamais publier
+/data/
+/server/data/
+*.db
+*.db-wal
+*.db-shm
+store.json
+vapid.pem
+letsencrypt/
+uploads/
+dissonance.ini
+xmppchat.ini
+*.pem
+*.key
+
+# Éditeurs / système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
