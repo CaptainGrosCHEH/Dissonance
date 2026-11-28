@@ -1,0 +1,13 @@
+{
+  "name": "xmpp-chat-client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/app/main.tsx --outdir dist --target browser --minify --sourcemap=linked && bun build src/harness.ts --outdir dist --target browser"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
+}
