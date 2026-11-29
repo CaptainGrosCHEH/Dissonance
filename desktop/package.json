@@ -6,7 +6,7 @@
   "main": "src/main.js",
   "author": "Dissonance",
   "license": "AGPL-3.0-or-later",
-  "homepage": "https://github.com/VOTRE-COMPTE/dissonance",
+  "homepage": "https://github.com/CaptainGrosCHEH/Dissonance",
   "scripts": {
     "start": "electron .",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/picker-preload.js",

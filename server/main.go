@@ -299,7 +299,7 @@ func main() {
 
 // defaultSourceURL: where the source code of this program is published (AGPL-3.0, section 13:
 // users of a server reached over the network must be offered the source of the version it runs).
-const defaultSourceURL = "https://github.com/VOTRE-COMPTE/dissonance"
+const defaultSourceURL = "https://github.com/CaptainGrosCHEH/Dissonance"
 
 func flagGiven(name string) bool {
 	given := false

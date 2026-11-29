@@ -5,7 +5,7 @@
 **Messaging, text and voice rooms, audio/video calls — self-hosted, end-to-end encrypted, and
 compatible with the whole XMPP ecosystem.**
 
-[![build](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml)
+[![build](https://github.com/CaptainGrosCHEH/Dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/CaptainGrosCHEH/Dissonance/actions/workflows/release.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/server-Go-00ADD8)
 ![XMPP](https://img.shields.io/badge/protocol-XMPP-1d76db)
@@ -226,7 +226,7 @@ automatically). **Backup**: the `data/` folder (or Administration → Backup; wi
 Go ≥ 1.24, Node.js 22 and [Bun](https://bun.sh):
 
 ```sh
-git clone https://github.com/VOTRE-COMPTE/dissonance.git && cd dissonance
+git clone https://github.com/CaptainGrosCHEH/Dissonance.git && cd dissonance
 cd client && npm install && node build.mjs && cd ..   # web app → server/web
 ./scripts/build-release.sh                            # binaries (SQLite and MariaDB included) in build/
 ```

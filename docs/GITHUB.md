@@ -2,19 +2,16 @@
 
 ## 1. Avant le premier `git push`
 
-- [ ] Remplacer **`VOTRE-COMPTE`** par votre nom d'utilisateur ou d'organisation GitHub :
-  `README.md` (badge, liens), `server/main.go` (`defaultSourceURL`, lien « code source » exigé par
-  l'AGPL), `docs/GITHUB.md`.
-  ```sh
-  grep -rl VOTRE-COMPTE --exclude-dir=node_modules . | xargs sed -i 's/VOTRE-COMPTE/monpseudo/g'
-  ```
+- [x] Adresse du dépôt : **https://github.com/CaptainGrosCHEH/Dissonance** (déjà remplie dans
+  `README.md`, `README.en.md`, `server/main.go` — lien « code source » exigé par l'AGPL —,
+  `desktop/package.json` et `dissonance.exemple.ini`).
 - [ ] Vérifier qu'aucune donnée réelle n'est dans le dossier : `data/`, `*.db`, `vapid.pem`,
   `dissonance.ini`, `letsencrypt/` sont exclus par `.gitignore` — `git status` ne doit pas les montrer.
 - [ ] Premier dépôt :
   ```sh
   git init -b main && git add . && git status   # relire la liste !
   git commit -m "Dissonance 1.13"
-  git remote add origin https://github.com/VOTRE-COMPTE/dissonance.git && git push -u origin main
+  git remote add origin https://github.com/CaptainGrosCHEH/Dissonance.git && git push -u origin main
   ```
 
 ## 2. Page du dépôt (bouton ⚙ à côté de « About »)

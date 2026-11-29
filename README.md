@@ -5,7 +5,7 @@
 **Messagerie, salons textuels et vocaux, appels audio/vidéo — auto-hébergés, chiffrés de bout en
 bout, et compatibles avec tout l'écosystème XMPP.**
 
-[![build](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml)
+[![build](https://github.com/CaptainGrosCHEH/Dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/CaptainGrosCHEH/Dissonance/actions/workflows/release.yml)
 [![Licence : AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/serveur-Go-00ADD8)
 ![XMPP](https://img.shields.io/badge/protocole-XMPP-1d76db)
@@ -223,7 +223,7 @@ MariaDB, `mariadb-dump` en plus).
 Go ≥ 1.24, Node.js 22 et [Bun](https://bun.sh) :
 
 ```sh
-git clone https://github.com/VOTRE-COMPTE/dissonance.git && cd dissonance
+git clone https://github.com/CaptainGrosCHEH/Dissonance.git && cd dissonance
 cd client && npm install && node build.mjs && cd ..   # application web → server/web
 ./scripts/build-release.sh                            # binaires (SQLite et MariaDB inclus) dans build/
 ```
