@@ -3,13 +3,14 @@
 import {
   type Attachment, type Bookmark, type Call, CallManager, type ChatMessage, FileUploader, type GroupMessage,
   AccountClient, AdminClient, type PollDef, type PollResults, type CustomEmoji, EmojiClient, GroupCallManager, type StickerPack, type KV, MucManager, type Occupant, OmemoManager, type ParticipantInfo, ProfileManager, type RoomCall, type Show, XmppClient,
-  accountStorage, bareJid, x, correctionNode, cutRanges, encryptFile, guessType, isAesgcmUrl, type MessageMeta, newId, replyParts, type XNode,
+  accountStorage, bareJid, child, childrenOf, x, correctionNode, cutRanges, encryptFile, guessType, isAesgcmUrl, type MessageMeta, newId, replyParts, type XNode,
 } from '../xmpp';
 
 import { convertEmoticons } from './emoji';
 import { customEmojiMap } from './ui/common';
 import type { AdminPage } from './ui/Admin';
 import { N_, t, type LanguageInfo, listLanguages, setLanguage, tr } from './i18n';
+import type { PasswordPolicy } from './ui/PasswordHint';
 
 /** Shown by clients without OMEMO instead of an encrypted message. */
 const OMEMO_FALLBACK = N_("Ce message est chiffré de bout en bout avec OMEMO, que votre application ne prend pas en charge.");
@@ -103,6 +104,8 @@ export interface UIMessage {
   poll?: PollDef;
   /** thread: id of its first message (rooms: stanza-id, 1:1: id) */
   thread?: string;
+  /** rooms: posted by a webhook or bot (its name) */
+  bot?: string;
 }
 
 type Content = Pick<UIMessage, 'body' | 'attachment' | 'encrypted' | 'trust' | 'failed'>;
@@ -118,6 +121,14 @@ interface PendingEdit {
   reason?: string;
   content?: Content;
   stamp: Date;
+}
+
+const BOT_NS = 'urn:xmppchat:bot:0';
+export interface BotInfo { id: string; kind: 'hook' | 'command'; name: string; room: string; trigger?: string; url?: string; description?: string; secret?: string; hookUrl?: string; by: string; created: string; uses: number; last?: string }
+function parseBot(e: Element): BotInfo {
+  const a = (k: string) => e.getAttribute(k) ?? undefined;
+  return { id: a('id') ?? '', kind: (a('kind') as BotInfo['kind']) ?? 'hook', name: a('name') ?? '', room: a('room') ?? '', trigger: a('trigger'), url: a('url'), description: a('description'),
+    secret: a('secret'), hookUrl: a('hook-url'), by: a('by') ?? '', created: a('created') ?? '', uses: +(a('uses') ?? 0), last: a('last') };
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -304,6 +315,20 @@ export class AppStore {
   registrationMode = 'open';
   /** the server can send a password reset link by e-mail */
   passwordReset = false;
+  /** link previews: allowed by the server / wanted on this device */
+  linkPreviews = true;
+  showPreviews = (() => { try { return localStorage.getItem('xmppchat.previews') !== '0'; } catch { return true; } })();
+  setShowPreviews(on: boolean) {
+    this.showPreviews = on;
+    try {
+      localStorage.setItem('xmppchat.previews', on ? '1' : '0');
+    } catch {}
+    this.bump();
+  }
+  /** new server: the first-run assistant replaces the login page */
+  setupPending = false;
+  /** rules for new passwords (Administration → Sécurité) */
+  passwordPolicy: PasswordPolicy = { min: 8, classes: 0, common: true, breached: false };
   /** sign-up needs an e-mail address, confirmed by a link (administration) */
   emailVerification = false;
   /** information shown on the login page (account created, waiting for its confirmation…) */
@@ -517,6 +542,9 @@ export class AppStore {
         this.registration = c.registration !== false;
         this.registrationMode = c.registrationMode ?? (this.registration ? 'open' : 'closed');
         this.emailVerification = !!c.emailVerification;
+        if (c.passwordPolicy) this.passwordPolicy = c.passwordPolicy;
+        this.setupPending = !!c.setup;
+        this.linkPreviews = c.linkPreviews !== false;
         this.passwordReset = !!c.passwordReset;
         this.gifEnabled = !!c.gif;
         this.vapidKey = c.vapidPublicKey ?? '';
@@ -1174,6 +1202,58 @@ export class AppStore {
     return m.outgoing || aff === 'owner' || aff === 'admin' || this.isModerator(c.jid);
   }
 
+  // ---------- webhooks and bots (server/bots.go) ----------
+
+  private roomCommands = new Map<string, { trigger: string; name: string; description: string }[]>();
+  /** Commands usable in a room (loaded once, then cached). */
+  commandsFor(room: string) {
+    const have = this.roomCommands.get(room);
+    if (have) return have;
+    this.roomCommands.set(room, []);
+    void this.client.conn.iq('get', this.client.conn.domain, x('commands', { xmlns: BOT_NS, room }))
+      .then((res: Element) => {
+        this.roomCommands.set(room, childrenOf(child(res, 'commands', BOT_NS), 'command').map((e) => ({
+          trigger: e.getAttribute('trigger') ?? '', name: e.getAttribute('name') ?? '', description: e.getAttribute('description') ?? '' })));
+        this.bump();
+      })
+      .catch(() => {});
+    return [];
+  }
+  /** Webhooks of a room (its owners and admins), or every bot (server administrators). */
+  async listBots(room?: string): Promise<BotInfo[]> {
+    const res = await this.client.conn.iq('get', this.client.conn.domain, x('list', { xmlns: BOT_NS, ...(room ? { room } : {}) }));
+    return childrenOf(child(res, 'list', BOT_NS), 'bot').map(parseBot);
+  }
+  async createBot(attrs: Record<string, string>): Promise<BotInfo> {
+    const res = await this.client.conn.iq('set', this.client.conn.domain, x('create', { xmlns: BOT_NS, ...attrs }));
+    this.roomCommands.clear();
+    return parseBot(child(res, 'bot', BOT_NS)!);
+  }
+  async deleteBot(id: string) {
+    await this.client.conn.iq('set', this.client.conn.domain, x('delete', { xmlns: BOT_NS, id }));
+    this.roomCommands.clear();
+  }
+
+  /** Stage room: my hand is up */
+  handRaised(room: string) {
+    return (this.group.hands.get(room) ?? []).some((h) => h.jid === this.me);
+  }
+  async raiseHand(room: string, up: boolean) {
+    try {
+      await this.group.raiseHand(room, up);
+      if (up) this.toast(t("Main levée : un modérateur peut vous donner la parole."));
+    } catch (e) {
+      this.toast(t("Action refusée : ") + ((e as any)?.text || (e as any)?.condition || (e as any)?.message));
+    }
+  }
+  async setSpeaker(room: string, jid: string, allow: boolean) {
+    try {
+      await this.group.setSpeaker(room, jid, allow);
+    } catch (e) {
+      this.toast(t("Action refusée : ") + ((e as any)?.text || (e as any)?.condition || (e as any)?.message));
+    }
+  }
+
   isModerator(room: string) {
     const meta = this.rooms.get(room);
     return meta?.occupants.find((o) => o.nick === meta.nick)?.role === 'moderator';
@@ -1519,7 +1599,7 @@ export class AppStore {
     let content: Content | null = { body: m.body, attachment: m.attachment };
     if (m.encrypted) content = m.jid ? await this.decrypted(m.encrypted, m.jid) : { body: t("🔒 Message chiffré illisible : auteur inconnu"), encrypted: true, failed: true };
     if (!content) return;
-    const msg: UIMessage = { key: uid(), id: m.id, stanzaId: m.stanzaId, author: m.nick, authorJid: m.jid, stamp: m.stamp, outgoing: m.outgoing, poll: m.poll, thread: m.thread, ...content };
+    const msg: UIMessage = { key: uid(), id: m.id, stanzaId: m.stanzaId, author: m.nick, authorJid: m.jid, stamp: m.stamp, outgoing: m.outgoing, poll: m.poll, thread: m.thread, bot: m.bot, ...content };
     const added = this.receive(c, msg, m.meta);
     if (!c.oldest && m.stanzaId) c.oldest = m.stanzaId;
     if (!m.outgoing) {
@@ -1843,7 +1923,7 @@ export class AppStore {
           const content = !m.encrypted ? { body: m.body, attachment: m.attachment }
             : m.jid ? await this.decrypted(m.encrypted, m.jid) : { body: t("🔒 Message chiffré illisible : auteur inconnu"), encrypted: true, failed: true };
           if (!content) continue;
-          this.receive(c, { key: uid(), id: m.id, stanzaId: m.stanzaId, author: m.nick, authorJid: m.jid, stamp: m.stamp, outgoing: m.jid === this.me, poll: m.poll, thread: m.thread, ...content }, m.meta);
+          this.receive(c, { key: uid(), id: m.id, stanzaId: m.stanzaId, author: m.nick, authorJid: m.jid, stamp: m.stamp, outgoing: m.jid === this.me, poll: m.poll, thread: m.thread, bot: m.bot, ...content }, m.meta);
         }
         c.oldest = res.first || c.oldest;
         c.complete = res.complete;
@@ -2143,6 +2223,11 @@ export class AppStore {
 
   async joinVoice(room: string, video = false) {
     if (this.groupCall?.room === room || this.joiningVoice === room) return;
+    const meta = this.rooms.get(room);
+    if (meta && !meta.voice && !meta.membersOnly) {
+      this.toast(t("Pas de vocal dans un salon textuel : utilisez un salon vocal."));
+      return;
+    }
     if (this.groupCall) this.leaveVoice(); // one voice channel at a time: switching moves you
     this.joiningVoice = room;
     this.bump();

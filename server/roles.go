@@ -78,7 +78,7 @@ var adminIQPerm = map[string]string{
 	"sessions": "sessions", "kick-session": "sessions",
 	"reports": "reports", "report-close": "reports",
 	"rooms": "rooms", "delete-room": "rooms", "set-room": "rooms",
-	"invites": "invites", "invite-create": "invites", "invite-delete": "invites",
+	"invites": "invites", "invite-create": "invites", "invite-delete": "invites", "lockdown": "users",
 	"announce":      "announce",
 	"delete-upload": "files", "files": "files", "file-delete": "files", "set-quota": "files", "files-recount": "files",
 	"logs": "logs", "audit": "logs",

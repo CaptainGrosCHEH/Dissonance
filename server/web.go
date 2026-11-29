@@ -55,7 +55,8 @@ func (srv *Server) configHandler(w http.ResponseWriter, r *http.Request) {
 	cfg := map[string]any{"domain": srv.domain, "registration": srv.registrationOpen(), "registrationMode": srv.registrationMode(),
 		"passwordReset": srv.smtpConfigured(), "gif": srv.setting("gif_provider") == "tenor" && srv.setting("gif_key") != "",
 		"version": appVersion, "source": srv.sourceURL, "defaultLanguage": srv.defaultLanguage(),
-		"emailVerification": srv.emailVerification() && srv.smtpConfigured()}
+		"emailVerification": srv.emailVerification() && srv.smtpConfigured(),
+		"passwordPolicy":    srv.passwordPolicy(), "setup": srv.setupPending(), "linkPreviews": srv.previewsOn()}
 	srv.mu.Unlock()
 	if srv.pusher != nil {
 		cfg["vapidPublicKey"] = srv.pusher.publicB64

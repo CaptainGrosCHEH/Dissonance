@@ -42,10 +42,11 @@ export async function startEnv(opts = {}) {
   let proc;
   let log = '';
   const launch = async () => {
-    const args = ['-listen', `127.0.0.1:${port}`, '-domain', 'localhost', '-data', join(tmp, 'store.json'), '-web', join(root, 'client', 'www'),
+    const args = ['-listen', `127.0.0.1:${port}`, '-setup=' + (opts.setup ? 'true' : 'false'), '-domain', 'localhost', '-data', join(tmp, 'store.json'), '-web', join(root, 'client', 'www'),
       '-public-url', `http://localhost:${port}`, ...(sqlite ? ['-db', `sqlite:${join(tmp, 'xmpp.db')}`] : []), ...(mysql ? ['-db', `mysql:${mysql}`, '-upload-dir', join(tmp, 'uploads')] : []), ...(opts.args ?? [])];
     proc = spawn(bin, args, {
       stdio: ['ignore', 'ignore', 'pipe'],
+      env: { ...process.env, ...(opts.env ?? {}) },
     });
     proc.stderr.on('data', (d) => (log += d));
     for (let i = 0; i < 50; i++) {

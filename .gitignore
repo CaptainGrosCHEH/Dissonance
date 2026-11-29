@@ -31,3 +31,8 @@ xmppchat.ini
 .idea/
 .DS_Store
 Thumbs.db
+
+# Application de bureau
+/desktop/node_modules/
+/desktop/package-lock.json
+/desktop/dist/

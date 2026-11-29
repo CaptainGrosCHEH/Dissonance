@@ -309,15 +309,15 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 			bad("not-acceptable", "nom d'utilisateur invalide (lettres, chiffres, . _ -)")
 			return
 		}
-		if len(pw) < 6 {
-			bad("not-acceptable", "mot de passe trop court (6 caractères minimum)")
+		if err := srv.checkNewPassword(name, pw); err != nil {
+			bad("not-acceptable", err.Error())
 			return
 		}
 		if srv.store.Users[name] != nil {
 			bad("conflict", "ce nom est déjà pris")
 			return
 		}
-		srv.store.Users[name] = &User{Name: name, Creds: credsForPassword(pw), Roster: map[string]*RosterItem{}}
+		srv.store.Users[name] = &User{Name: name, Creds: credsForPassword(pw), Roster: map[string]*RosterItem{}, Security: &UserSecurity{Created: time.Now().UTC().Format(time.RFC3339)}}
 		if q.Attr("admin") == "1" {
 			srv.setListSetting("admins", append(srv.listSetting("admins"), name))
 		}
@@ -360,8 +360,8 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 			bad("item-not-found", "compte inconnu")
 			return
 		}
-		if len(q.Attr("password")) < 6 {
-			bad("not-acceptable", "mot de passe trop court (6 caractères minimum)")
+		if err := srv.checkNewPassword(u.Name, q.Attr("password")); err != nil {
+			bad("not-acceptable", err.Error())
 			return
 		}
 		srv.setPassword(u, q.Attr("password"), nil)
@@ -631,6 +631,16 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 		act(fmt.Sprintf("invitation créée (%d utilisation(s))", uses))
 		ok(E("invite", nsAdmin, "token", inv.Token, "url", srv.publicURL+"/?invite="+inv.Token))
 
+	case q.Name == "lockdown" && typ == "set":
+		m, err := strconv.Atoi(q.Attr("minutes"))
+		if err != nil || m < -1 || m > 10080 {
+			bad("bad-request", "")
+			return
+		}
+		srv.setLockdown(m)
+		act(map[bool]string{true: "inscriptions rouvertes", false: "inscriptions suspendues (anti-raid)"}[m == 0])
+		ok()
+
 	case q.Name == "invite-delete" && typ == "set":
 		list := srv.invites()
 		for i, inv := range list {
@@ -881,6 +891,20 @@ var adminSettingDefs = []settingDef{
 	{key: "user_emoji", kind: "choice", choices: []string{"0", "1"}},
 	{key: "metrics_token", kind: "secret"},
 	{key: "upload_days", kind: "int", min: 0, max: 36500},
+	{key: "password_min", kind: "int", min: 6, max: 128},
+	{key: "password_classes", kind: "int", min: 0, max: 4},
+	{key: "password_common", kind: "choice", choices: []string{"0", "1"}},
+	{key: "password_breached", kind: "choice", choices: []string{"0", "1"}},
+	{key: "link_previews", kind: "choice", choices: []string{"0", "1"}},
+	{key: "automod", kind: "choice", choices: []string{"0", "1"}},
+	{key: "automod_words", kind: "list"},
+	{key: "automod_action", kind: "choice", choices: []string{"block", "mute"}},
+	{key: "automod_mute_minutes", kind: "int", min: 1, max: 10080},
+	{key: "automod_max_links", kind: "int", min: 0, max: 100},
+	{key: "automod_max_mentions", kind: "int", min: 0, max: 100},
+	{key: "automod_new_minutes", kind: "int", min: 0, max: 43200},
+	{key: "automod_duplicates", kind: "choice", choices: []string{"0", "1"}},
+	{key: "automod_raid", kind: "int", min: 0, max: 10000},
 }
 
 func (srv *Server) applyAdminSetting(key, value string) error {
@@ -913,7 +937,11 @@ func (srv *Server) applyAdminSetting(key, value string) error {
 			srv.setSetting(key, value)
 		case "list":
 			var list []string
-			for _, v := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '\n' || r == ' ' || r == ';' }) {
+			sep := func(r rune) bool { return r == ',' || r == '\n' || r == ' ' || r == ';' }
+			if key == "automod_words" { // expressions may contain spaces
+				sep = func(r rune) bool { return r == ',' || r == '\n' || r == ';' }
+			}
+			for _, v := range strings.FieldsFunc(value, sep) {
 				v = strings.ToLower(strings.TrimSpace(v))
 				if v == "" {
 					continue
@@ -972,7 +1000,14 @@ func (srv *Server) adminSettingElems() []*Elem {
 		}
 		out = append(out, E("setting", nsAdmin, "name", d.key, "value", v))
 	}
-	return out
+	lock := ""
+	if t := srv.lockdownUntil(); !t.IsZero() {
+		lock = t.UTC().Format(time.RFC3339)
+		if srv.setting("lockdown_until") == "forever" {
+			lock = "forever"
+		}
+	}
+	return append(out, E("setting", nsAdmin, "name", "lockdown_until", "value", lock))
 }
 
 func secField(u *User, f string) string {

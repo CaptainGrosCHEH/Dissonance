@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+<title>Partager l’écran</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="picker.css">
+</head>
+<body>
+<main>
+  <h2>Que partager ?</h2>
+  <div class="tabs"><button class="tab on" data-kind="screen">Écrans</button><button class="tab" data-kind="window">Fenêtres</button></div>
+  <div id="list" class="grid" role="listbox" aria-label="Sources"></div>
+  <div class="row end"><button class="secondary" id="cancel">Annuler</button><button id="share" disabled>Partager</button></div>
+</main>
+<script src="picker.js"></script>
+</body>
+</html>

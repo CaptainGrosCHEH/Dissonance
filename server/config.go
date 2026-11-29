@@ -29,7 +29,7 @@ var configSections = []struct {
 	title string
 	names []string
 }{
-	{"Serveur", []string{"domain", "listen", "public-url", "admins", "register"}},
+	{"Serveur", []string{"domain", "listen", "public-url", "admins", "register", "setup"}},
 	{"Données", []string{"db", "data", "upload-dir", "max-upload-mb", "upload-quota-mb"}},
 	{"Certificat (HTTPS, applications XMPP, fédération)", []string{"acme", "acme-email", "acme-http", "acme-subdomains", "cert", "key"}},
 	{"Applications XMPP natives (Conversations, Gajim, Dino, Monal…)", []string{"c2s", "c2s-tls"}},

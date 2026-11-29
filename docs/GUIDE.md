@@ -87,6 +87,135 @@ Limites connues : sur iPhone, une PWA ne peut pas faire sonner un appel quand el
   Fonctionne avec le relais du serveur (jusqu'à 1280 px de large) comme en pair à pair. Pendant un
   appel vidéo 1-à-1, l'écran remplace la caméra (aussi visible depuis Conversations ou Dino).
 
+## Premier lancement
+
+Un serveur neuf (aucun compte, aucun administrateur) écrit dans sa console :
+
+```
+NOUVEAU SERVEUR : terminez la configuration dans le navigateur
+  http://localhost:5280/?setup=K7QM-2HXP-W9TA
+  Code d'installation : K7QM-2HXP-W9TA
+```
+
+et ouvre le navigateur tout seul sous Windows. L'assistant demande la langue, le compte
+administrateur (avec son e-mail de récupération), qui peut s'inscrire, l'envoi d'e-mails (SMTP,
+facultatif) et la confirmation des adresses, la double authentification et les règles des mots de
+passe, puis connecte l'administrateur directement sur l'administration.
+
+- Le **code d'installation** (12 caractères, sans caractères ambigus) empêche quelqu'un d'autre de
+  prendre le serveur s'il est déjà visible sur Internet ; les inscriptions sont fermées tant que
+  l'assistant n'est pas terminé. Un nouveau code est tiré à chaque démarrage.
+- Pour l'ancien comportement (le premier compte inscrit devient administrateur) :
+  `setup = non` dans `dissonance.ini` (ou `-setup=false`). `admins = …` désactive aussi l'assistant.
+
+## Mots de passe
+
+Administration → Sécurité et anti-abus → Mots de passe : longueur minimale (8 par défaut, 6 au
+moins), nombre de sortes de caractères (minuscules, majuscules, chiffres, symboles), refus des mots
+de passe courants (`123456`, `azerty`, `motdepasse`… et l'identifiant lui-même, actif par défaut)
+et des mots de passe divulgués dans des fuites de données (**Have I Been Pwned**, désactivé par
+défaut). Pour ce dernier, seuls les 5 premiers caractères de l'empreinte SHA-1 sont envoyés
+(anonymat k) ; si le service ne répond pas, le mot de passe est accepté. Les règles valent pour
+les nouveaux mots de passe (inscription, changement, réinitialisation, comptes créés par
+l'administration), pas pour ceux qui existent.
+
+## Modération automatique
+
+Administration → Modération automatique (salons uniquement ; les conversations privées ne sont
+jamais lues) :
+
+- **Mots interdits**, un par ligne : `patate`, `gros mot`, `spam*` (le joker `*` remplace des
+  lettres). Majuscules, accents et chiffres déguisés (`p4t4te`, `PÂTATE`) sont ignorés ; le mot
+  doit être entier (`patate` ne bloque pas `patates`, `patate*` oui).
+- **Limites** : liens et mentions par message ; comptes de moins de N minutes sans liens ni
+  fichiers ; même message 3 fois en une minute.
+- **Sanction** : bloquer (l'auteur voit pourquoi), ou bloquer et rendre muet N minutes dans le
+  salon. Chaque blocage est noté dans le journal d'audit (auteur « automod »).
+- Exemptés : modérateurs, propriétaires et administrateurs du salon, administrateurs du serveur,
+  rôles ayant le droit « Signalements ».
+- Messages chiffrés (OMEMO) : illisibles par le serveur, seule la répétition est détectée.
+- **Anti-raid** : au-delà de N comptes créés en 10 minutes, les inscriptions sont suspendues
+  30 minutes (les invitations fonctionnent toujours). Boutons « Suspendre 1 heure », « jusqu'à
+  nouvel ordre », « Rouvrir les inscriptions ».
+
+## Salons de conférence
+
+Dans un salon vocal, Paramètres du salon → « Qui peut parler » → *conférence*. Seuls les
+modérateurs (propriétaires et administrateurs du salon compris) parlent ; les autres écoutent et
+peuvent **lever la main**. Les modérateurs voient la file des mains levées sous la grille et
+cliquent sur « Donner la parole » ou « Refuser » ; « Retirer la parole » rend auditeur. La parole
+donnée dure jusqu'à ce que la personne quitte le vocal.
+
+Les **salons textuels** n'ont pas de vocal (ni bouton, ni appel accepté par le serveur) : créez un
+salon vocal. Les groupes privés gardent leurs appels.
+
+## Aperçu des liens
+
+Le premier lien d'un message affiche une carte (site, titre, description, image). C'est le
+serveur qui lit la page (adresses publiques uniquement : pas d'accès au réseau local, 3
+redirections, 1 Mo de HTML, images de 5 Mo au plus, pas de SVG) et qui relaie l'image par une
+adresse signée : les lecteurs ne révèlent pas leur adresse IP au site. Résultats gardés une heure.
+Pas d'aperçu pour les messages chiffrés, ni pour un lien écrit entre chevrons `<https://…>`.
+Désactivable pour tout le serveur (Paramètres généraux) ou par appareil (Statut et paramètres).
+
+## Webhooks et bots
+
+**Webhook entrant** — Paramètres du salon → Webhooks → « Créer un webhook » (propriétaires et
+administrateurs du salon). L'adresse secrète reçoit un POST :
+
+```sh
+curl -X POST https://chat.exemple.fr/hooks/ID/SECRET \
+     -H 'Content-Type: application/json' \
+     -d '{"text": "Déploiement terminé ✅", "username": "CI"}'
+```
+
+`text` ou `content`, `username` facultatif (sinon le nom du webhook) ; les formats de Slack
+(`payload=…`) et `text/plain` sont acceptés. Réponse `204`. 30 messages par minute et par webhook,
+4000 caractères par message. Le message porte l'étiquette **BOT** (un compte ne peut pas l'imiter).
+
+**Commande** — Administration → Bots et webhooks : `/meteo` + adresse de votre programme (+ salon,
+ou tous). Quand quelqu'un écrit `/meteo Lyon`, le serveur envoie :
+
+```http
+POST /meteo
+Content-Type: application/json
+X-Dissonance-Timestamp: 1764370000
+X-Dissonance-Signature: sha256=<HMAC-SHA256(secret, horodatage + "." + corps), en hexadécimal>
+
+{"command":"meteo","args":"Lyon","text":"/meteo Lyon","room":"general@conference.chat.exemple.fr",
+ "roomName":"Général","user":"bob@chat.exemple.fr","nick":"bob","messageId":"…","timestamp":"…"}
+```
+
+La réponse `{"text": "…", "username": "…"}` (ou du texte brut) est affichée dans le salon ; `204`
+= rien à afficher. Délai : 6 s. Vérifiez la signature avec le secret affiché à la création (et
+refusez un horodatage trop ancien). Exemple minimal en Python :
+
+```python
+import hmac, hashlib, json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+SECRET = b"le-secret-affiché"
+class Bot(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        sig = "sha256=" + hmac.new(SECRET, self.headers["X-Dissonance-Timestamp"].encode() + b"." + body, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, self.headers["X-Dissonance-Signature"]):
+            return self.send_error(403)
+        cmd = json.loads(body)
+        out = json.dumps({"text": f"Il fait beau à {cmd['args'] or 'Paris'} ☀️"}).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+        self.wfile.write(out)
+HTTPServer(("127.0.0.1", 8081), Bot).serve_forever()
+```
+
+Les commandes étant créées par un administrateur, leur adresse peut être sur la même machine
+(`http://127.0.0.1:8081/`). Les messages chiffrés ne déclenchent pas de commande.
+
+## Application de bureau
+
+Voir [desktop/README.md](../desktop/README.md) : Windows (installateur, portable, .zip) et Linux
+(AppImage, .deb, .tar.gz), icône dans la zone de notification, démarrage avec le système,
+appuyer-pour-parler global, choix de l'écran partagé.
+
 ## Confirmation de l'adresse e-mail à l'inscription
 
 Administration → Sécurité et anti-abus → « Confirmation de l'adresse e-mail à l'inscription »
@@ -141,8 +270,9 @@ Dialback (XEP-0220). Testé entre deux serveurs Dissonance et avec Prosody 0.12
 
 ## Administration
 
-**Le tout premier compte créé sur un nouveau serveur devient administrateur automatiquement**
-(sauf si `-admins` est donné). Autre possibilité : lancer le serveur avec `-admins alice,bob`.
+**Un serveur neuf se configure avec l'assistant de premier lancement** (voir plus haut), qui crée
+le compte administrateur. Avec `setup = non`, le tout premier compte créé devient administrateur
+automatiquement. Autre possibilité : lancer le serveur avec `-admins alice,bob`.
 Les administrateurs ont une section **Administration** (bouclier dans la barre de gauche) :
 
 *Vue d'ensemble*

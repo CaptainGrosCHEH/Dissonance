@@ -38,6 +38,8 @@ type Server struct {
 
 	publicURL  string                    // https://chat.example.org (links in e-mails)
 	sourceURL  string                    // source code of the running version (AGPL)
+	setupToken string                    // code of the first-run assistant (setup.go)
+	listenAddr string                    // -listen
 	dataDir    string                    // folder of the data (custom emojis…)
 	web        fs.FS                     // files of the web application (built-in languages)
 	limits     *limiter                  // rate limits (registrations, logins, messages, reports)
@@ -354,6 +356,10 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 		srv.handleReport(s, el, q)
 	case q.NS == nsAdmin && to.Local == "":
 		srv.handleAdminIQ(s, el, q)
+	case q.NS == nsBot && to.Local == "":
+		srv.handleBotIQ(s, el, q)
+	case q.NS == nsPreview && q.Name == "preview" && typ == "get" && to.Local == "":
+		srv.handlePreviewIQ(s, el, q)
 	default:
 		s.SendElem(stanzaError(el, "cancel", "service-unavailable"))
 	}
@@ -362,6 +368,24 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 // ---------- registration (XEP-0077) ----------
 
 var validUsername = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
+// registerCredentials: username and password of a sign-up request (legacy fields or data form).
+func registerCredentials(q *Elem) (user, pass string) {
+	user = strings.ToLower(strings.TrimSpace(q.ChildText("username", nsRegister)))
+	pass = q.ChildText("password", nsRegister)
+	if x := q.Child("x", nsData); x != nil {
+		for _, f := range x.Children {
+			v := f.ChildText("value", nsData)
+			if f.Attr("var") == "username" && user == "" {
+				user = strings.ToLower(strings.TrimSpace(v))
+			}
+			if f.Attr("var") == "password" && pass == "" {
+				pass = v
+			}
+		}
+	}
+	return
+}
 
 func (srv *Server) handleRegister(el *Elem, ip string) *Elem {
 	q := el.Child("query", nsRegister)
@@ -410,8 +434,11 @@ func (srv *Server) handleRegister(el *Elem, ip string) *Elem {
 				pass = fields["password"]
 			}
 		}
-		if !validUsername.MatchString(user) || len(pass) < 6 {
+		if !validUsername.MatchString(user) {
 			return stanzaError(el, "modify", "not-acceptable")
+		}
+		if err := srv.checkNewPassword(user, pass); err != nil {
+			return withText(stanzaError(el, "modify", "not-acceptable"), err.Error())
 		}
 		if srv.store.Users[user] != nil {
 			return stanzaError(el, "cancel", "conflict")
@@ -440,6 +467,10 @@ func (srv *Server) handleRegister(el *Elem, ip string) *Elem {
 				return withText(stanzaError(el, "modify", "not-acceptable"), err.Error())
 			}
 		}
+		// anti-raid (automod.go): only invitations still work
+		if srv.lockedDown() && mode != "invite" {
+			return withText(stanzaError(el, "wait", "resource-constraint"), "Inscriptions suspendues pour le moment (afflux inhabituel de nouveaux comptes) : réessayez plus tard.")
+		}
 		invite := ""
 		switch mode {
 		case "captcha":
@@ -459,7 +490,9 @@ func (srv *Server) handleRegister(el *Elem, ip string) *Elem {
 		srv.countStat("registrations")
 		first := len(srv.store.Users) == 0
 		nu := &User{Name: user, Creds: credsForPassword(pass), Roster: map[string]*RosterItem{}}
+		nu.sec().Created = time.Now().UTC().Format(time.RFC3339)
 		srv.store.Users[user] = nu
+		srv.noteSignup()
 		if email != "" {
 			srv.startVerification(nu, email)
 			// tells the application that the account waits for its confirmation (other clients ignore it)

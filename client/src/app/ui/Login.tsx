@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { defaultService, store } from '../store';
 import { LanguageSelect } from './LanguageSelect';
 import { t, tr } from '../i18n';
+import { PasswordHint, passwordProblem } from './PasswordHint';
 
 const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
@@ -39,6 +40,7 @@ function ResetForm({ token }: { token: string }) {
   const submit = async (e: Event) => {
     e.preventDefault();
     if (pw !== pw2) return setErr(t("Les deux mots de passe sont différents."));
+    if (passwordProblem(pw)) return setErr(passwordProblem(pw));
     const r = await fetch('/account/reset', { method: 'POST', body: new URLSearchParams({ token, password: pw }) });
     if (!r.ok) return setErr(tr((await r.text()).trim()) || t("Lien expiré."));
     const { user } = await r.json();
@@ -52,7 +54,7 @@ function ResetForm({ token }: { token: string }) {
         <div className="brand"><img src="/icons/icon-192.png" alt="" width={56} height={56} /><h1>{t("Nouveau mot de passe")}</h1></div>
         {msg ? <p className="ok-msg" role="status">{msg}</p> : (
           <>
-            <label>{t("Nouveau mot de passe")}<input type="password" autoComplete="new-password" minLength={6} required value={pw} onInput={(e: any) => setPw(e.target.value)} autoFocus /></label>
+            <label>{t("Nouveau mot de passe")}<input type="password" autoComplete="new-password" required value={pw} onInput={(e: any) => setPw(e.target.value)} autoFocus /><PasswordHint value={pw} /></label>
             <label>{t("Confirmation")}<input type="password" autoComplete="new-password" minLength={6} required value={pw2} onInput={(e: any) => setPw2(e.target.value)} /></label>
           </>
         )}
@@ -157,8 +159,9 @@ export function Login() {
           <input name="user" autoComplete="username" required value={user} onInput={(e: any) => setUser(e.target.value)} placeholder={mode === 'login' ? t("toi ou toi@{host}", { host }) : 'toi'} autoFocus />
         </label>
         {mode !== 'forgot' ? (
-          <label>{t("Mot de passe")}<input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'register' ? 6 : undefined}
+          <label>{t("Mot de passe")}<input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required
               value={password} onInput={(e: any) => setPassword(e.target.value)} />
+            {mode === 'register' ? <PasswordHint value={password} user={user.split('@')[0]} /> : null}
           </label>
         ) : null}
         {mode === 'register' && store.emailVerification ? (

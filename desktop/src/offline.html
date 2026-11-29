@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>Dissonance — hors ligne</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="card">
+  <h1><img src="../build/icon.png" alt="">Serveur injoignable</h1>
+  <p>Impossible de joindre <b id="server"></b>.</p>
+  <p class="muted" id="error"></p>
+  <p class="muted">Vérifiez la connexion Internet, ou que le serveur est démarré. Nouvel essai automatique dans <span id="left">15</span> s.</p>
+  <div class="row"><button id="retry">Réessayer</button><button class="secondary" id="change">Changer de serveur</button></div>
+</div>
+<script src="offline.js"></script>
+</body>
+</html>

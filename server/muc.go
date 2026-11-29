@@ -40,7 +40,7 @@ type RoomConfig struct {
 	ChangeSubject bool   `json:"changeSubject"`
 	Voice         bool   `json:"voice,omitempty"`      // voice channel (shown and joined)
 	Moderated     bool   `json:"moderated,omitempty"`  // only members (and more) write; others are visitors
-	VoiceSpeak    string `json:"voiceSpeak,omitempty"` // voice channels: "" everybody talks, "members"
+	VoiceSpeak    string `json:"voiceSpeak,omitempty"` // voice channels: "" everybody talks, "members", "stage" (moderators give the floor)
 	Category      string `json:"category,omitempty"`   // group of channels in the list
 	SlowMode      int    `json:"slowMode,omitempty"`   // seconds between two messages of a participant
 }
@@ -164,13 +164,35 @@ func (r *Room) muted(bare string) bool {
 	return err == nil && time.Now().Before(t)
 }
 
-// canSpeak: may talk in the voice channel.
+// canSpeak: may talk in the voice channel (stage rooms: see Server.canSpeakIn).
 func (r *Room) canSpeak(bare string) bool {
 	role := r.roleOf(bare)
 	if role == "visitor" || role == "none" {
 		return false
 	}
-	return r.Config.VoiceSpeak != "members" || affRank[r.aff(bare)] >= affRank["member"]
+	switch r.Config.VoiceSpeak {
+	case "members":
+		return affRank[r.aff(bare)] >= affRank["member"]
+	case "stage":
+		return role == "moderator" || affRank[r.aff(bare)] >= affRank["admin"]
+	}
+	return true
+}
+
+// canSpeakIn: canSpeak, plus the people given the floor in a stage room. Called with srv.mu held.
+func (srv *Server) canSpeakIn(r *Room, bare string) bool {
+	if r.canSpeak(bare) {
+		return true
+	}
+	role := r.roleOf(bare)
+	return r.Config.VoiceSpeak == "stage" && role != "visitor" && role != "none" && srv.relay != nil && srv.relay.isSpeaker(srv.roomJID(r), bare)
+}
+
+func voiceSpeakValue(v string) string {
+	if v == "" {
+		return "all"
+	}
+	return v
 }
 
 func roleForAff(a string) string {
@@ -338,9 +360,24 @@ func (srv *Server) broadcastOccupant(room *Room, o *Occupant, unavailable bool, 
 	}
 }
 
+// voiceAllowed: voice rooms and private groups have voice; public text rooms only text.
+func (r *Room) voiceAllowed() bool { return r.Config.Voice || r.Config.MembersOnly }
+
+const nsMesh = "urn:xmppchat:mesh:0"
+
 func (srv *Server) mucPresence(s *Session, el *Elem, to JID, room *Room) {
 	typ := el.Attr("type")
 	roomJ := to.Bare()
+	if room != nil && !room.voiceAllowed() {
+		// no peer-to-peer voice in a text room: the "in the call" marker is not relayed
+		var kept []*Elem
+		for _, c := range el.Children {
+			if c.NS != nsMesh {
+				kept = append(kept, c)
+			}
+		}
+		el.Children = kept
+	}
 	if typ == "unavailable" {
 		if room != nil {
 			if o := room.occupantOf(s.full()); o != nil {
@@ -606,12 +643,22 @@ func (srv *Server) mucMessage(s *Session, el *Elem, to JID, room *Room) {
 				return
 			}
 		}
+		// automatic moderation (automod.go)
+		if el.Child("body", nsClient) != nil {
+			if txt := srv.automodCheck(room, o, el); txt != "" {
+				s.SendElem(withErrorText(mucErr(roomJ, el, "modify", "policy-violation"), txt))
+				return
+			}
+		}
 		// corrections and retractions of earlier messages (only by their author)
 		if !srv.roomEdits(room, el, o.Bare) {
 			s.SendElem(mucErr(roomJ, el, "auth", "forbidden"))
 			return
 		}
-		srv.roomBroadcast(room, el.Copy(), o)
+		out := el.Copy()
+		out.RemoveChildren("bot", nsBot) // only the server marks bot messages
+		srv.roomBroadcast(room, out, o)
+		srv.roomCommand(room, o, el)
 		// private groups: notify members who are not connected at all
 		if body := pushBody(el); room.Config.MembersOnly && body != "" {
 			for jid, aff := range room.Affiliations {
@@ -807,7 +854,7 @@ func (srv *Server) mucIQ(s *Session, el *Elem, to JID, room *Room) {
 			}
 		}
 		s.SendElem(iqResult(el, roomJ))
-	case q.NS == nsGroupCall && typ == "get":
+	case q.NS == nsGroupCall:
 		srv.groupCallIQ(s, el, room, occ, q)
 	case q.NS == nsPins:
 		srv.pinsIQ(s, el, room, occ, q)
@@ -882,7 +929,7 @@ func (srv *Server) roomInfo(room *Room) *Elem {
 		dataField("muc#roominfo_subject", "text-single", "Sujet", room.Subject),
 		dataField("muc#roominfo_occupants", "text-single", "Participants", strconv.Itoa(len(room.occupants))),
 		dataField(fieldCategory, "text-single", "Catégorie", c.Category),
-		dataField(fieldVoiceSpeak, "text-single", "Qui parle", map[bool]string{true: "members", false: "all"}[c.VoiceSpeak == "members"]),
+		dataField(fieldVoiceSpeak, "text-single", "Qui parle", voiceSpeakValue(c.VoiceSpeak)),
 		dataField(fieldSlowMode, "text-single", "Mode lent", strconv.Itoa(c.SlowMode)),
 	))
 	return q
@@ -903,7 +950,7 @@ func (srv *Server) roomConfigForm(room *Room) *Elem {
 		dataField("muc#roomconfig_whois", "list-single", "Adresses visibles par", "anyone"),
 		dataField(fieldVoice, "boolean", "Salon vocal", boolStr(c.Voice)),
 		dataField("muc#roomconfig_moderatedroom", "boolean", "Seuls les membres écrivent (salon modéré)", boolStr(c.Moderated)),
-		dataField(fieldVoiceSpeak, "list-single", "Qui parle dans le vocal", map[bool]string{true: "members", false: "all"}[c.VoiceSpeak == "members"]),
+		dataField(fieldVoiceSpeak, "list-single", "Qui parle dans le vocal", voiceSpeakValue(c.VoiceSpeak)),
 		dataField(fieldCategory, "text-single", "Catégorie", c.Category),
 		dataField(fieldSlowMode, "text-single", "Mode lent (secondes)", strconv.Itoa(c.SlowMode)),
 	)
@@ -940,7 +987,12 @@ func (srv *Server) applyRoomConfig(room *Room, x *Elem) {
 		case "muc#roomconfig_moderatedroom":
 			c.Moderated = b
 		case fieldVoiceSpeak:
-			c.VoiceSpeak = map[bool]string{true: "members", false: ""}[v == "members"]
+			switch v {
+			case "members", "stage":
+				c.VoiceSpeak = v
+			default:
+				c.VoiceSpeak = ""
+			}
 		case fieldCategory:
 			c.Category = trimLen(v, 40)
 		case fieldSlowMode:
@@ -1127,10 +1179,17 @@ func (srv *Server) mucAdminSet(s *Session, el *Elem, room *Room, q *Elem) {
 // roomBroadcast archives a groupchat message and sends it to every occupant. o: the author
 // (nil: a message from the room itself). Returns the stanza-id.
 func (srv *Server) roomBroadcast(room *Room, out *Elem, o *Occupant) string {
+	return srv.roomBroadcastAs(room, out, o, "")
+}
+
+// roomBroadcastAs: botNick names the author of a message that comes from no occupant (webhooks, bots).
+func (srv *Server) roomBroadcastAs(room *Room, out *Elem, o *Occupant, botNick string) string {
 	roomJ := srv.roomJID(room)
 	from, nick, bare := roomJ, "", ""
 	if o != nil {
 		from, nick, bare = roomJ+"/"+o.Nick, o.Nick, o.Bare
+	} else if botNick != "" {
+		from, nick = roomJ+"/"+botNick, botNick
 	}
 	out.SetAttr("from", from).DelAttr("to")
 	out.RemoveChildren("stanza-id", nsSID)
@@ -1178,7 +1237,7 @@ func (srv *Server) refreshRoles(room *Room) {
 		go srv.relay.updateSpeak(roomJ, func(bare string) bool {
 			srv.mu.Lock()
 			defer srv.mu.Unlock()
-			return room.canSpeak(bare)
+			return srv.canSpeakIn(room, bare)
 		})
 	}
 	srv.save()

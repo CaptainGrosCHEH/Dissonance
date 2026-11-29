@@ -5,9 +5,10 @@ import type { AdminRoom, AdminSettings, AdminUser } from '../../xmpp';
 import { store } from '../store';
 import { Icon } from './common';
 import { AdminEmojis } from './AdminEmojis';
+import { AdminBots } from './Bots';
 import { locale, N_, t, tj, tn } from '../i18n';
 
-export type AdminPage = 'dashboard' | 'users' | 'sessions' | 'reports' | 'rooms' | 'invites' | 'roles' | 'security' | 'settings' | 'mail' | 'emojis' | 'announce' | 'files' | 'logs' | 'audit' | 'backup' | 'languages';
+export type AdminPage = 'dashboard' | 'users' | 'sessions' | 'reports' | 'rooms' | 'invites' | 'roles' | 'security' | 'automod' | 'bots' | 'settings' | 'mail' | 'emojis' | 'announce' | 'files' | 'logs' | 'audit' | 'backup' | 'languages';
 /** perm: right needed ('*' = administrators, 'any' = every server role) */
 export const ADMIN_PAGES: { id: AdminPage; label: string; icon: string; group: string; perm: string }[] = [
   { id: 'dashboard', label: N_("Tableau de bord"), icon: 'signal', group: N_("Vue d’ensemble"), perm: 'any' },
@@ -19,6 +20,8 @@ export const ADMIN_PAGES: { id: AdminPage; label: string; icon: string; group: s
   { id: 'announce', label: N_("Annonce"), icon: 'bell', group: N_("Communauté"), perm: 'announce' },
   { id: 'roles', label: N_("Rôles"), icon: 'key', group: N_("Configuration"), perm: '*' },
   { id: 'security', label: N_("Sécurité et anti-abus"), icon: 'shield', group: N_("Configuration"), perm: '*' },
+  { id: 'automod', label: N_("Modération automatique"), icon: 'flag', group: N_("Configuration"), perm: '*' },
+  { id: 'bots', label: N_("Bots et webhooks"), icon: 'plus', group: N_("Configuration"), perm: '*' },
   { id: 'settings', label: N_("Paramètres généraux"), icon: 'gear', group: N_("Configuration"), perm: '*' },
   { id: 'mail', label: 'E-mail', icon: 'at', group: N_("Configuration"), perm: '*' },
   { id: 'emojis', label: N_("Émojis, autocollants, GIF"), icon: 'smile', group: N_("Configuration"), perm: 'emojis' },
@@ -299,12 +302,13 @@ function Settings() {
     <form className="admin-form" onSubmit={(e: Event) => {
       e.preventDefault();
       const { registration: _r, ...rest } = s;
-      void run(async () => setS(await store.admin.saveSettings({ ...rest, extra: { archive_days: s.extra.archive_days ?? '', archive_user_max: s.extra.archive_user_max ?? '', archive_room_max: s.extra.archive_room_max ?? '', metrics_token: s.extra.metrics_token ?? '' } })), t("Paramètres enregistrés"));
+      void run(async () => setS(await store.admin.saveSettings({ ...rest, extra: { archive_days: s.extra.archive_days ?? '', archive_user_max: s.extra.archive_user_max ?? '', archive_room_max: s.extra.archive_room_max ?? '', metrics_token: s.extra.metrics_token ?? '', link_previews: s.extra.link_previews ?? '' } })), t("Paramètres enregistrés"));
     }}>
       <label>{t("Taille maximale d’un fichier (Mo)")}<input name="max-upload" type="number" min={1} value={s.maxUploadMB} onInput={(e: any) => setS({ ...s, maxUploadMB: +e.target.value })} /></label>
       <label>{t("Espace par compte (Mo, 0 = illimité)")}<input name="quota" type="number" min={0} value={s.quotaMB} onInput={(e: any) => setS({ ...s, quotaMB: +e.target.value })} /></label>
       <label>{t("Message du jour (affiché à chaque connexion, vide = aucun)")}<textarea name="motd" rows={3} value={s.motd} onInput={(e: any) => setS({ ...s, motd: e.target.value })} />
       </label>
+      <label className="check"><input type="checkbox" name="link-previews" checked={s.extra.link_previews !== '0'} onChange={(e: any) => setX('link_previews', e.target.checked ? '1' : '0')} />{" "}{t("Aperçu des liens : le serveur lit le titre et l’image des pages partagées dans les conversations (jamais pour les messages chiffrés)")}</label>
       <fieldset>
         <legend>{t("Historique des messages")}</legend>
         <label>{t("Conserver les messages (jours, 0 = toujours)")}<input name="archive-days" type="number" min={0} value={s.extra.archive_days || '0'} onInput={(e: any) => setX('archive_days', e.target.value)} /></label>
@@ -335,7 +339,7 @@ function useSettings() {
   return { s, err, setX, save };
 }
 
-const SECURITY_KEYS = ['registration', 'email_verification', 'email_domains', 'totp', 'register_per_hour', 'login_failures', 'messages_per_minute', 'ip_bans', 'blocked_domains'];
+const SECURITY_KEYS = ['registration', 'email_verification', 'email_domains', 'password_min', 'password_classes', 'password_common', 'password_breached', 'totp', 'register_per_hour', 'login_failures', 'messages_per_minute', 'ip_bans', 'blocked_domains'];
 
 function Security() {
   const { s, err, setX, save } = useSettings();
@@ -367,6 +371,20 @@ function Security() {
         <label>{t("Comptes créés au maximum par adresse IP et par heure (0 = sans limite)")}<input name="register-per-hour" type="number" min={0} placeholder="5" value={x.register_per_hour} onInput={(e: any) => setX('register_per_hour', e.target.value)} /></label>
       </fieldset>
       <fieldset>
+        <legend>{t("Mots de passe")}</legend>
+        <label>{t("Longueur minimale")}<input name="password-min" type="number" min={6} max={128} placeholder="8" value={x.password_min} onInput={(e: any) => setX('password_min', e.target.value)} /></label>
+        <label>{t("Sortes de caractères exigées (minuscules, majuscules, chiffres, symboles)")}<select name="password-classes" value={x.password_classes || '0'} onChange={(e: any) => setX('password_classes', e.target.value)}>
+            <option value="0">{t("aucune exigence")}</option>
+            <option value="2">{t("au moins 2 sortes")}</option>
+            <option value="3">{t("au moins 3 sortes")}</option>
+            <option value="4">{t("les 4 sortes")}</option>
+          </select>
+        </label>
+        <label className="check"><input type="checkbox" name="password-common" checked={x.password_common !== '0'} onChange={(e: any) => setX('password_common', e.target.checked ? '1' : '0')} />{" "}{t("Refuser les mots de passe courants (123456, azerty, motdepasse…) et l’identifiant lui-même")}</label>
+        <label className="check"><input type="checkbox" name="password-breached" checked={x.password_breached === '1'} onChange={(e: any) => setX('password_breached', e.target.checked ? '1' : '0')} />{" "}{t("Refuser les mots de passe présents dans des fuites de données (Have I Been Pwned)")}</label>
+        <p className="muted small">{t("La vérification des fuites envoie seulement les 5 premiers caractères de l’empreinte SHA-1 du mot de passe au service Have I Been Pwned (anonymat k) ; s’il ne répond pas, le mot de passe est accepté. Les règles s’appliquent aux nouveaux mots de passe, pas aux existants.")}</p>
+      </fieldset>
+      <fieldset>
         <legend>{t("Connexion")}</legend>
         <label>{t("Double authentification (application de codes)")}<select name="totp" value={x.totp} onChange={(e: any) => setX('totp', e.target.value)}>
             <option value="optional">{t("au choix de chacun (dans « Sécurité du compte »)")}</option>
@@ -388,6 +406,63 @@ function Security() {
         </label>
         <label>{t("Serveurs XMPP bloqués (fédération, un domaine par ligne, sous-domaines inclus)")}<textarea name="blocked-domains" rows={3} value={x.blocked_domains} onInput={(e: any) => setX('blocked_domains', e.target.value)} placeholder="spam.example" />
         </label>
+      </fieldset>
+      <div className="modal-foot"><button className="primary">{t("Enregistrer")}</button></div>
+    </form>
+  );
+}
+
+const AUTOMOD_KEYS = ['automod', 'automod_words', 'automod_action', 'automod_mute_minutes', 'automod_max_links', 'automod_max_mentions', 'automod_new_minutes', 'automod_duplicates', 'automod_raid'];
+
+function AutoMod() {
+  const { s, err, setX, save } = useSettings();
+  const [lock, setLock] = useState<string | null>(null);
+  if (err) return <p className="error">{err}</p>;
+  if (!s) return <p className="muted">{t("Chargement…")}</p>;
+  const x = s.extra;
+  const until = lock ?? x.lockdown_until ?? '';
+  const setLockdown = (m: number) => void run(async () => {
+    await store.admin.lockdown(m);
+    setLock(m === 0 ? '' : m < 0 ? 'forever' : new Date(Date.now() + m * 60000).toISOString());
+  }, m === 0 ? t("Inscriptions rouvertes") : t("Inscriptions suspendues"));
+  const on = x.automod === '1';
+  return (
+    <form className="admin-form" onSubmit={(e: Event) => (e.preventDefault(), void save(AUTOMOD_KEYS))}>
+      <label className="check"><input type="checkbox" name="automod" checked={on} onChange={(e: any) => setX('automod', e.target.checked ? '1' : '0')} />{" "}<b>{t("Activer la modération automatique des salons")}</b></label>
+      <p className="muted small">{t("S’applique aux messages des salons (pas aux conversations privées). Les modérateurs et propriétaires des salons, les administrateurs et l’équipe de modération (droit « Signalements ») ne sont pas concernés. Les messages chiffrés de bout en bout ne peuvent pas être lus par le serveur : seule leur répétition est vérifiée. Chaque message bloqué est noté dans le journal d’audit.")}</p>
+      <fieldset disabled={!on}>
+        <legend>{t("Mots interdits")}</legend>
+        <label>{t("Un mot ou une expression par ligne ; * remplace n’importe quelles lettres (con* bloque aussi « connard »)")}<textarea name="automod-words" rows={5} value={x.automod_words} onInput={(e: any) => setX('automod_words', e.target.value)} /></label>
+        <p className="muted small">{t("Majuscules, accents et chiffres déguisés (p4t4te) sont ignorés ; le mot doit être entier.")}</p>
+      </fieldset>
+      <fieldset disabled={!on}>
+        <legend>{t("Limites par message")}</legend>
+        <label>{t("Liens au maximum (0 = sans limite)")}<input name="automod-max-links" type="number" min={0} max={100} value={x.automod_max_links || '0'} onInput={(e: any) => setX('automod_max_links', e.target.value)} /></label>
+        <label>{t("Mentions (@pseudo) au maximum (0 = sans limite)")}<input name="automod-max-mentions" type="number" min={0} max={100} value={x.automod_max_mentions || '0'} onInput={(e: any) => setX('automod_max_mentions', e.target.value)} /></label>
+        <label>{t("Nouveaux comptes : pas de liens ni de fichiers pendant (minutes, 0 = jamais)")}<input name="automod-new-minutes" type="number" min={0} value={x.automod_new_minutes || '0'} onInput={(e: any) => setX('automod_new_minutes', e.target.value)} /></label>
+        <label className="check"><input type="checkbox" name="automod-duplicates" checked={x.automod_duplicates === '1'} onChange={(e: any) => setX('automod_duplicates', e.target.checked ? '1' : '0')} />{" "}{t("Bloquer le même message envoyé 3 fois en une minute")}</label>
+      </fieldset>
+      <fieldset disabled={!on}>
+        <legend>{t("Sanction")}</legend>
+        <label>{t("Quand un message est bloqué")}<select name="automod-action" value={x.automod_action || 'block'} onChange={(e: any) => setX('automod_action', e.target.value)}>
+            <option value="block">{t("le bloquer seulement (son auteur est prévenu)")}</option>
+            <option value="mute">{t("le bloquer et rendre l’auteur muet dans le salon")}</option>
+          </select>
+        </label>
+        {x.automod_action === 'mute' ? <label>{t("Durée du silence (minutes)")}<input name="automod-mute-minutes" type="number" min={1} placeholder="10" value={x.automod_mute_minutes} onInput={(e: any) => setX('automod_mute_minutes', e.target.value)} /></label> : null}
+      </fieldset>
+      <fieldset>
+        <legend>{t("Anti-raid")}</legend>
+        <label>{t("Suspendre les inscriptions 30 minutes au-delà de N comptes créés en 10 minutes (0 = jamais)")}<input name="automod-raid" type="number" min={0} value={x.automod_raid || '0'} onInput={(e: any) => setX('automod_raid', e.target.value)} /></label>
+        <p className="small" data-lockdown={until ? 'on' : 'off'}>
+          {until ? (until === 'forever' ? t("Inscriptions suspendues jusqu’à nouvel ordre.") : t("Inscriptions suspendues jusqu’à {time}.", { time: new Date(until).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })) : t("Inscriptions ouvertes (selon la page Sécurité).")}
+          {" "}{t("Pendant une suspension, seules les invitations permettent de créer un compte.")}
+        </p>
+        <div className="row-btns">
+          {until ? <button type="button" className="small-btn" onClick={() => setLockdown(0)}>{t("Rouvrir les inscriptions")}</button> : null}
+          <button type="button" className="small-btn" onClick={() => setLockdown(60)}>{t("Suspendre 1 heure")}</button>
+          <button type="button" className="small-btn danger" onClick={() => setLockdown(-1)}>{t("Suspendre jusqu’à nouvel ordre")}</button>
+        </div>
       </fieldset>
       <div className="modal-foot"><button className="primary">{t("Enregistrer")}</button></div>
     </form>
@@ -743,7 +818,7 @@ export function AdminView() {
   const page = ADMIN_PAGES.find((p) => p.id === store.adminPage && pageAllowed(p)) ? store.adminPage : 'dashboard';
   const title = t(ADMIN_PAGES.find((p) => p.id === page)?.label ?? '');
   const body = {
-    dashboard: <Dashboard />, users: <Users />, sessions: <Sessions />, reports: <Reports />, rooms: <Rooms />, invites: <Invites />, security: <Security />,
+    dashboard: <Dashboard />, users: <Users />, sessions: <Sessions />, reports: <Reports />, rooms: <Rooms />, invites: <Invites />, security: <Security />, automod: <AutoMod />, bots: <AdminBots />,
     settings: <Settings />, mail: <Mail />, emojis: <AdminEmojis />, roles: <Roles />, announce: <Announce />, files: <Files />, logs: <Logs />, audit: <Audit />, backup: <Backup />, languages: <Languages />,
   }[page];
   return (

@@ -28,11 +28,17 @@ walk(join(here, 'src', 'app'), ['.ts', '.tsx'], (src) => {
   for (const m of src.matchAll(pluralRe)) (keys.add(unq(m[1])), keys.add(unq(m[2])));
 });
 // texts the server sends with an error (shown by the application, translated with the same files)
-const goCall = /(?:withErrorText\([^\n]*,\s*|withText\([^\n]*,\s*|bad\("[a-z-]+",\s*|bad\(|userErr\()("(?:[^"\\\n]|\\.)*")\)/g;
+const goCall = /(?:withErrorText\([^\n]*,\s*|withText\([^\n]*,\s*|bad\("[a-z-]+",\s*|bad\(|userErr\(|fail\(http\.Status\w+,\s*|automodHit\([^\n]*,\s*)("(?:[^"\\\n]|\\.)*")\)/g;
+// sentences with one number (fmt.Errorf / Sprintf "… %d …"): key with {n}, see tr() in i18n.ts
+const goNum = /fmt\.(?:Errorf|Sprintf)\(("(?:[^"\\\n]|\\.)*")/g;
 // texts of HTTP answers read by the application (sentences only, not technical messages)
 const goText = /(?:http\.Error\(w,\s*|"message":\s*|textUnverified = )("(?:[^"\\\n]|\\.)*")/g;
 walk(join(here, '..', 'server'), ['.go'], (src) => {
   for (const m of src.matchAll(goCall)) keys.add(JSON.parse(m[1]));
+  for (const m of src.matchAll(goNum)) {
+    const k = JSON.parse(m[1]);
+    if (/^[A-ZÀ-Ý]/.test(k) && /\s/.test(k) && (k.match(/%d/g) ?? []).length === 1 && !/%[^d]/.test(k)) keys.add(k.replace('%d', '{n}'));
+  }
   for (const m of src.matchAll(goText)) {
     const k = JSON.parse(m[1]);
     if (/^[A-ZÀ-Ý]/.test(k) && /\s/.test(k)) keys.add(k);

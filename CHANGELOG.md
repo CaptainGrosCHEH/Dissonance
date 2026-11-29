@@ -3,6 +3,53 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les numéros suivent
 `majeure.mineure.correctif`.
 
+## 1.13 — 2026-11-28
+
+**Ajouté**
+- **Assistant de premier lancement** : un serveur neuf affiche dans le navigateur un assistant en
+  6 étapes (langue, compte administrateur, inscriptions, e-mail SMTP et confirmation des adresses,
+  double authentification et règles des mots de passe, résumé), puis connecte l'administrateur.
+  Il est protégé par un **code d'installation** affiché dans la console (et le navigateur s'ouvre
+  tout seul sous Windows) ; les inscriptions sont fermées tant qu'il n'est pas terminé.
+  `setup = non` dans `dissonance.ini` garde l'ancien comportement (premier compte = admin).
+- **Politique de mots de passe** (Administration → Sécurité) : longueur minimale (6 à 128),
+  2/3/4 sortes de caractères, refus des mots de passe courants (listes française et anglaise) et
+  de l'identifiant, refus des mots de passe divulgués (**Have I Been Pwned**, anonymat k : seuls
+  5 caractères de l'empreinte SHA-1 partent, désactivé par défaut). Appliquée à l'inscription, au
+  changement et à la réinitialisation du mot de passe, aux comptes créés par l'administration ;
+  les règles s'affichent sous les champs de mot de passe.
+- **Webhooks et bots** : webhooks entrants par salon (Paramètres du salon → Webhooks ; JSON
+  `{"text": …}`, formats de Slack et des webhooks de messagerie acceptés, 30 messages/minute) ;
+  **commandes** `/meteo` créées par l'administration (Administration → Bots et webhooks) : requête
+  POST JSON signée HMAC-SHA256 vers votre programme, réponse affichée dans le salon ; suggestions
+  en tapant `/` ; messages de bot marqués « BOT » (impossible à imiter par un compte).
+- **Aperçu des liens** : carte (site, titre, description, image) sous les messages contenant un
+  lien. Le serveur lit la page (adresses publiques uniquement, 3 redirections, 1 Mo) et sert
+  l'image par un relais signé : les lecteurs ne révèlent pas leur adresse au site. Jamais pour
+  les messages chiffrés ; `<adresse>` entre chevrons = pas d'aperçu ; désactivable par
+  l'administration et par appareil.
+- **Modération automatique** (Administration → Modération automatique) : mots et expressions
+  interdits (majuscules, accents et chiffres déguisés ignorés, joker `*`), nombre maximal de liens
+  et de mentions, pas de liens ni de fichiers pour les comptes de moins de N minutes, message
+  répété 3 fois en une minute ; sanction : bloquer, ou bloquer et rendre muet N minutes ;
+  modérateurs et équipe de modération exemptés ; tout est noté dans le journal d'audit.
+  **Anti-raid** : au-delà de N inscriptions en 10 minutes, inscriptions suspendues 30 minutes
+  (seules les invitations fonctionnent), ou suspension manuelle (1 h / jusqu'à nouvel ordre).
+- **Salons de conférence** (« Qui peut parler » → conférence) : les auditeurs lèvent la main, les
+  modérateurs voient la file des mains levées et donnent ou retirent la parole.
+- **Application de bureau Windows et Linux** (`desktop/`, Electron) : fenêtre dédiée, icône dans
+  la zone de notification (non-lus, clignotement), démarrage avec le système, **appuyer-pour-parler
+  global**, sélecteur d'écran ou de fenêtre (son de l'ordinateur sous Windows), page hors ligne
+  avec nouvel essai. Paquets : installateur et portable Windows (construits sur Windows ou par
+  GitHub Actions), .zip Windows, AppImage, .deb et .tar.gz Linux.
+
+**Modifié**
+- **Les salons textuels n'acceptent plus le vocal** : seuls les salons vocaux et les groupes
+  privés ont un appel ; le serveur refuse aussi (relais et appels pair-à-pair).
+- Comptes : date de création enregistrée (utilisée par la modération automatique).
+- Messages du serveur contenant un nombre désormais traduits (« Mode lent : un message toutes les
+  N secondes »…).
+
 ## 1.12 — 2026-11-28
 
 **Ajouté**

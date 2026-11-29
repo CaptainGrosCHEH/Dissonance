@@ -144,6 +144,28 @@ participants.
 - OMEMO : implémentation testée contre les bibliothèques de référence (python-oldmemo,
   python-twomemo) ; signature des pré-clés vérifiée.
 
+## Fonctions ajoutées en 1.13 (revue de conception)
+- **Assistant de premier lancement** : code de 12 caractères (≈ 59 bits) comparé à temps
+  constant, tentatives limitées par adresse IP, inscriptions fermées tant que le serveur n'a pas
+  d'administrateur ; plus aucun effet une fois l'administrateur créé.
+- **Aperçu des liens** : pages lues par le serveur avec le même filtre anti-SSRF que la
+  fédération (adresse réellement contactée vérifiée : pas de réseau local ni de rebinding DNS),
+  3 redirections au plus, tailles limitées ; images relayées par une adresse signée HMAC (pas de
+  relais ouvert), types PNG/JPEG/GIF/WebP/AVIF seulement (pas de SVG), CSP `sandbox` ; jamais pour
+  les messages chiffrés ; 30 demandes par minute et par compte.
+- **Webhooks** : secret de 216 bits dans l'adresse, comparé à temps constant, 30 messages par
+  minute, 64 Ko ; marque « bot » posée par le serveur uniquement (retirée des messages des
+  comptes). **Commandes** : créées par les administrateurs seulement (leur adresse peut donc être
+  locale), requêtes signées HMAC-SHA256 avec horodatage, sans redirection, délai de 6 s, 10
+  commandes par minute et par compte.
+- **Mots de passe divulgués** : anonymat k (5 caractères hexadécimaux de l'empreinte SHA-1 + en-tête
+  `Add-Padding`), appel réseau hors du verrou du serveur, échec = mot de passe accepté.
+- **Application de bureau** : `contextIsolation`, `sandbox`, pas de `nodeIntegration` ; la page
+  du serveur ne voit qu'une fonction (touche d'appuyer-pour-parler) ; navigation limitée à
+  l'origine du serveur, liens externes dans le navigateur ; permissions (micro, caméra, écran,
+  notifications) accordées à cette seule origine, USB/HID/série refusés ; messages IPC vérifiés
+  selon la page qui les envoie.
+
 ## À faire régulièrement
 - `govulncheck ./...` (dans `server/`) et `npm audit` (dans `client/`) — ajoutés au workflow
   GitHub ; construire les binaires avec la dernière version corrective de Go.

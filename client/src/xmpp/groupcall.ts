@@ -616,6 +616,8 @@ export type GroupCallMode = 'auto' | 'relay' | 'mesh';
 export class GroupCallManager extends Emitter<ManagerEvents> {
   current: RoomCall | null = null;
   roomCalls = new Map<string, ParticipantInfo[]>();
+  /** stage rooms: raised hands, in order */
+  hands = new Map<string, { jid: string; nick: string }[]>();
   /** mesh participants announced in MUC presence, per room */
   private mesh = new Map<string, Map<string, ParticipantInfo>>();
   private relayRooms = new Map<string, boolean>();
@@ -626,6 +628,7 @@ export class GroupCallManager extends Emitter<ManagerEvents> {
       const call = child(el, 'call', GROUPCALL_NS);
       const from = el.getAttribute('from') ?? '';
       if (!call || !this.muc.rooms.has(bareJid(from)) || from.includes('/')) return;
+      this.parseHands(bareJid(from), call);
       this.setParticipants(bareJid(from), this.parse(call));
     });
     client.conn.on('presence', (el) => this.onPresence(el));
@@ -663,7 +666,24 @@ export class GroupCallManager extends Emitter<ManagerEvents> {
       audio: p.getAttribute('audio') === '1',
       video: p.getAttribute('video') === '1',
       screen: p.getAttribute('screen') === '1',
+      ...(p.hasAttribute('speak') ? { canSpeak: p.getAttribute('speak') === '1' } : {}),
     }));
+  }
+
+  private parseHands(room: string, call: Element) {
+    const h = childrenOf(call, 'hand').map((e) => ({ jid: e.getAttribute('jid') ?? '', nick: e.getAttribute('nick') ?? '' }));
+    if (h.length) this.hands.set(room, h);
+    else this.hands.delete(room);
+  }
+
+  /** Stage rooms: ask for the floor, or stop asking. */
+  async raiseHand(roomJid: string, raised: boolean) {
+    await this.client.conn.iq('set', bareJid(roomJid), x('hand', { xmlns: GROUPCALL_NS, raised: raised ? '1' : '0' }));
+  }
+
+  /** Stage rooms (moderators): give or take the floor. */
+  async setSpeaker(roomJid: string, jid: string, allow: boolean) {
+    await this.client.conn.iq('set', bareJid(roomJid), x('speaker', { xmlns: GROUPCALL_NS, jid, allow: allow ? '1' : '0' }));
   }
 
   private setParticipants(room: string, participants: ParticipantInfo[]) {
@@ -697,6 +717,7 @@ export class GroupCallManager extends Emitter<ManagerEvents> {
     if (!(await this.available(room))) return [...(this.mesh.get(room)?.values() ?? [])];
     const res = await this.client.conn.iq('get', room, x('call', { xmlns: GROUPCALL_NS }));
     const relay = this.parse(child(res, 'call', GROUPCALL_NS)!);
+    this.parseHands(room, child(res, 'call', GROUPCALL_NS)!);
     const list = [...relay, ...[...(this.mesh.get(room)?.values() ?? [])].filter((m) => !relay.some((r) => r.nick === m.nick))];
     this.setParticipants(room, list);
     return list;

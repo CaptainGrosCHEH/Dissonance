@@ -6,6 +6,7 @@ import type { AccountSecurity } from '../../xmpp';
 import { store } from '../store';
 import { Icon, Modal } from './common';
 import { locale, t, tj, tn } from '../i18n';
+import { PasswordHint } from './PasswordHint';
 
 function QR({ text }: { text: string }) {
   const qr = qrcode(0, 'M');
@@ -136,7 +137,8 @@ function EmailAndPassword({ sec, reload }: { sec: AccountSecurity; reload: () =>
         if (store.account) store.account.password = pw;
       }, (e) => setErr(errText(e))))}>
         <input type="password" autoComplete="current-password" placeholder={t("Mot de passe actuel")} aria-label={t("Mot de passe actuel")} value={old} onInput={(e: any) => setOld(e.target.value)} required />
-        <input type="password" autoComplete="new-password" placeholder={t("Nouveau mot de passe")} aria-label={t("Nouveau mot de passe")} minLength={6} value={pw} onInput={(e: any) => setPw(e.target.value)} required />
+        <input type="password" autoComplete="new-password" placeholder={t("Nouveau mot de passe")} aria-label={t("Nouveau mot de passe")} value={pw} onInput={(e: any) => setPw(e.target.value)} required />
+        <PasswordHint value={pw} user={store.me.split('@')[0]} />
         <button className="secondary">{t("Changer le mot de passe")}</button>
       </form>
       {msg ? <p className="ok-text">{msg}</p> : null}

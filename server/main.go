@@ -30,6 +30,7 @@ func main() {
 	register := flag.Bool("register", true, "autoriser l'inscription en ligne (XEP-0077)")
 	certFile := flag.String("cert", "", "certificat TLS (optionnel)")
 	keyFile := flag.String("key", "", "clé TLS (optionnel)")
+	setupWizard := flag.Bool("setup", true, "assistant de premier lancement dans le navigateur pour un serveur neuf (false : le premier compte créé devient administrateur)")
 	sourceURL := flag.String("source-url", defaultSourceURL, "adresse du code source montrée aux utilisateurs (licence AGPL : la vôtre si vous modifiez le programme)")
 	publicURL := flag.String("public-url", "", "adresse publique HTTP(S) du serveur, ex. https://chat.exemple.fr (défaut : http://<domaine><port>)")
 	uploadDir := flag.String("upload-dir", "", "dossier des fichiers envoyés (défaut : <dossier des données>/uploads)")
@@ -102,6 +103,7 @@ func main() {
 	}
 	srv.publicURL = pub
 	srv.sourceURL = *sourceURL
+	srv.listenAddr = *listen
 	srv.dataDir = StoreDir(spec)
 	udir := *uploadDir
 	if udir == "" {
@@ -266,6 +268,10 @@ func main() {
 	mux.HandleFunc("/account/reset", srv.handleResetHTTP)
 	srv.web = webFiles(*webDir)
 	mux.HandleFunc("/lang/", srv.handleLang)
+	mux.HandleFunc("/preview/img", srv.handlePreviewImage)
+	mux.HandleFunc("/hooks/", srv.handleHookHTTP)
+	mux.HandleFunc("/setup", srv.handleSetup)
+	mux.HandleFunc("/setup/status", srv.handleSetup)
 	mux.HandleFunc("/account/verify", srv.handleVerifyHTTP)
 	mux.HandleFunc("/account/verify-resend", srv.handleVerifyResendHTTP)
 	mux.Handle("/", webHandler(srv.web))
@@ -281,6 +287,7 @@ func main() {
 	log.Printf("serveur XMPP %q sur %s — ouvrir %s dans le navigateur", srv.domain, *listen, pub)
 	// timeouts against slow clients holding connections (Slowloris); uploads and WebSockets
 	// have no overall deadline (they set their own)
+	srv.initSetup(*setupWizard, true)
 	hs := &http.Server{Addr: *listen, Handler: securityHeaders(mux), ReadHeaderTimeout: 15 * time.Second,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	if srv.getCert != nil {
@@ -292,7 +299,7 @@ func main() {
 
 // defaultSourceURL: where the source code of this program is published (AGPL-3.0, section 13:
 // users of a server reached over the network must be offered the source of the version it runs).
-const defaultSourceURL = "https://github.com/CaptainGrosCHEH/dissonance"
+const defaultSourceURL = "https://github.com/VOTRE-COMPTE/dissonance"
 
 func flagGiven(name string) bool {
 	given := false

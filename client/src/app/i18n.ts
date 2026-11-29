@@ -40,7 +40,16 @@ export function t(key: string, vars?: Record<string, unknown>): string {
 }
 
 /** Translates a text that may come from elsewhere (server error, stored label); unknown texts stay as they are. */
-export const tr = (s: string | undefined | null) => (s ? t(s) : '');
+export const tr = (s: string | undefined | null) => {
+  if (!s) return '';
+  if (dict[s] === undefined) {
+    // server sentences with a number ("… 10 caractères …") are stored with {n}
+    const m = /\d+/.exec(s);
+    const k = m ? s.replace(/\d+/, '{n}') : '';
+    if (k && dict[k] !== undefined) return t(k, { n: Number(m![0]) });
+  }
+  return t(s);
+};
 
 export const language = () => current;
 /** BCP 47 locale for dates and numbers. */

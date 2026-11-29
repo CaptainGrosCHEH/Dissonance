@@ -9,7 +9,7 @@ before(async () => {
   env = await startEnv();
   for (const u of ['alice', 'bob', 'carol', 'dave']) await (await env.login(u, `secret-${u}`, { register: true })).context().close();
   const a = await env.login('alice', 'secret-alice');
-  room = await a.evaluate(async () => (await window.muc.createChannel('Mesh', 'Alice')).jid);
+  room = await a.evaluate(async () => (await window.muc.createChannel('Mesh', 'Alice', '', true)).jid);
   await env.closeAll();
 });
 afterEach(() => env?.closeAll());

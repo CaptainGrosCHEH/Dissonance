@@ -52,12 +52,12 @@ test('section Administration visible uniquement pour les administrateurs ; table
 test('comptes : créer, changer le mot de passe, suspendre, déconnecter, supprimer', async () => {
   await nav(admin, 'Comptes');
   await admin.fill('input[name=new-user]', 'carol');
-  await admin.fill('input[name=new-password]', 'motdepasse1');
+  await admin.fill('input[name=new-password]', 'Carotte-sauvage-1');
   await admin.getByRole('button', { name: 'Créer', exact: true }).click();
   await admin.locator('tr[data-user="carol"]').waitFor();
   // carol can log in with that password
   const carol = await openApp();
-  await login(carol, 'carol', 'motdepasse1');
+  await login(carol, 'carol', 'Carotte-sauvage-1');
   await carol.waitForSelector('.app');
   await admin.getByRole('button', { name: 'Actualiser' }).count(); // (no-op)
   // new password

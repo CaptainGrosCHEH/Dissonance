@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>Dissonance — serveur</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<form class="card" id="form">
+  <h1><img src="../build/icon.png" alt="">Dissonance</h1>
+  <p>Indiquez l’adresse de votre serveur Dissonance, celle que vous ouvrez dans le navigateur.</p>
+  <label for="url">Adresse du serveur</label>
+  <input type="text" id="url" placeholder="chat.exemple.fr" autocomplete="url" spellcheck="false" required autofocus>
+  <label class="check"><input type="checkbox" id="autostart"> Démarrer Dissonance avec l’ordinateur</label>
+  <p class="error" id="error" role="alert"></p>
+  <div class="row"><button id="go">Se connecter</button><button type="button" class="secondary" id="cancel" hidden>Annuler</button></div>
+  <p class="muted">L’application n’envoie rien ailleurs qu’à ce serveur. Vous pourrez en changer depuis l’icône de Dissonance dans la zone de notification ou le menu Fichier.</p>
+</form>
+<script src="setup.js"></script>
+</body>
+</html>

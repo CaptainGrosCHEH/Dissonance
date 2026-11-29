@@ -1,13 +1,11 @@
 # Dissonance
 
-Crée avec IA Claude.
-
 *[English version](README.en.md)*
 
 **Messagerie, salons textuels et vocaux, appels audio/vidéo — auto-hébergés, chiffrés de bout en
 bout, et compatibles avec tout l'écosystème XMPP.**
 
-[![build](https://github.com/CaptainGrosCHEH/dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/CaptainGrosCHEH/dissonance/actions/workflows/release.yml)
+[![build](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml)
 [![Licence : AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/serveur-Go-00ADD8)
 ![XMPP](https://img.shields.io/badge/protocole-XMPP-1d76db)
@@ -35,12 +33,18 @@ ejabberd, jabber.fr…) et chiffrer leurs messages avec **OMEMO**.
   personnalisés, autocollants, GIF, fils de discussion, messages épinglés, sondages.
 - « en train d'écrire… », « Vu par » et « Lu » (désactivables par chacun).
 - Fichiers, images et vidéos (glisser-déposer, coller), avec quota par compte.
+- **Aperçu des liens** (titre, description, image) lu par le serveur : les lecteurs ne révèlent
+  pas leur adresse au site ; jamais pour les messages chiffrés ; désactivable.
+- **Webhooks** (un programme poste dans un salon) et **bots** à commandes `/meteo` (requête
+  signée HMAC vers votre programme, réponse affichée dans le salon).
 
 **Vocal et vidéo**
 - Salons vocaux permanents : on clique, on parle ; qui est connecté est visible de tous.
 - Relais intégré au serveur (des dizaines de participants) ou pair-à-pair automatique.
 - Appels 1-à-1 audio/vidéo, partage d'écran, appuyer-pour-parler, suppression du bruit,
   volume par personne, salons où seuls les membres parlent.
+- **Salons de conférence** : on lève la main, un modérateur donne (et retire) la parole.
+- Les salons textuels restent textuels : le vocal est réservé aux salons vocaux et aux groupes.
 
 **Sécurité et vie privée**
 - Chiffrement de bout en bout **OMEMO 2 et OMEMO 0.3** (messages et fichiers), empreintes à
@@ -53,10 +57,21 @@ ejabberd, jabber.fr…) et chiffrer leurs messages avec **OMEMO**.
 - Tableau de bord, comptes, connexions, signalements, salons, invitations, annonces.
 - Rôles personnalisés (ex. modérateur sans être administrateur), quotas et nettoyage des fichiers,
   journal d'audit, sauvegarde.
+- **Assistant de premier lancement** dans le navigateur : compte administrateur, inscriptions,
+  e-mail, sécurité, protégé par un code affiché dans la console du serveur.
 - Anti-abus : inscriptions ouvertes / avec question / sur invitation / fermées, **confirmation de
   l'adresse e-mail** (avec domaines autorisés en option), limites par adresse IP, anti-flood,
   bannissements, serveurs fédérés bloqués.
+- **Politique de mots de passe** réglable : longueur, sortes de caractères, mots de passe
+  courants, fuites de données (Have I Been Pwned, anonymat k).
+- **Modération automatique** : mots interdits (accents et chiffres déguisés ignorés, jokers),
+  limites de liens et de mentions, nouveaux comptes sans liens, messages répétés, sanction
+  (bloquer ou rendre muet), **anti-raid** (suspension des inscriptions en cas d'afflux).
 - Supervision : métriques **Prometheus** (`/metrics`) et page d'état (`/status`).
+
+**Application de bureau** (Windows, Linux) — [desktop/](desktop/README.md)
+- Fenêtre dédiée, icône dans la zone de notification avec les non-lus, démarrage avec le système,
+  **appuyer-pour-parler global** (fonctionne pendant un jeu), choix de l'écran à partager.
 
 **Langues**
 - Interface en **français** et en **anglais** ; chacun choisit la sienne (paramètres ou page de
@@ -74,6 +89,7 @@ ejabberd, jabber.fr…) et chiffrer leurs messages avec **OMEMO**.
 | | |
 |---|---|
 | **Serveur** | Windows 10/11 64 bits, Linux x86-64 et ARM64 (Raspberry Pi 4/5) — binaires statiques ; macOS en compilant soi-même |
+| **Application de bureau** | Windows 10/11 64 bits, Linux x86-64 (AppImage, .deb, .tar.gz) — Electron |
 | **Application web** | navigateurs récents : Chrome, Edge, Firefox, Safari ; installable sur Windows, macOS, Linux, Android, iOS (16.4+ pour les notifications). Testée automatiquement sous Chromium |
 | **Applications XMPP** | Conversations, Monal, Gajim, Dino, Siskin, Cheogram… (ports 5222 STARTTLS / 5223 TLS) |
 | **Autres serveurs** | fédération avec Prosody, ejabberd, Openfire… (testée avec Prosody 0.12) |
@@ -100,8 +116,11 @@ RFC 6120/6121/7395 (XMPP, WebSocket), SASL SCRAM-SHA-256/SHA-1, XEP-0030, 0045 (
    `dissonance-windows-amd64.exe`, `dissonance-linux-amd64` ou `dissonance-linux-arm64`.
 2. Le lancer (double-clic sous Windows ; `chmod +x dissonance-linux-amd64 && ./dissonance-linux-amd64`
    sous Linux).
-3. Ouvrir <http://localhost:5280> et créer un compte : **le premier compte créé devient
-   administrateur**.
+3. Le navigateur s'ouvre (sous Windows) sur l'**assistant de premier lancement** ; sinon, ouvrir
+   l'adresse affichée dans la console (`http://localhost:5280/?setup=CODE`). Le code
+   d'installation affiché dans la console protège l'assistant : seule la personne qui a lancé le
+   serveur peut créer le compte administrateur. (Avec `setup = non`, le premier compte créé devient
+   administrateur, comme avant.)
 
 Au premier lancement, un fichier `dissonance.ini` commenté est créé à côté du programme : toutes
 les options y sont expliquées. Les données vont dans `data/`.
@@ -204,7 +223,7 @@ MariaDB, `mariadb-dump` en plus).
 Go ≥ 1.24, Node.js 22 et [Bun](https://bun.sh) :
 
 ```sh
-git clone https://github.com/CaptainGrosCHEH/dissonance.git && cd dissonance
+git clone https://github.com/VOTRE-COMPTE/dissonance.git && cd dissonance
 cd client && npm install && node build.mjs && cd ..   # application web → server/web
 ./scripts/build-release.sh                            # binaires (SQLite et MariaDB inclus) dans build/
 ```

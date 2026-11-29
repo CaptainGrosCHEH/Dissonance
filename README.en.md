@@ -5,7 +5,7 @@
 **Messaging, text and voice rooms, audio/video calls — self-hosted, end-to-end encrypted, and
 compatible with the whole XMPP ecosystem.**
 
-[![build](https://github.com/CaptainGrosCHEH/dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/CaptainGrosCHEH/dissonance/actions/workflows/release.yml)
+[![build](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml/badge.svg)](https://github.com/VOTRE-COMPTE/dissonance/actions/workflows/release.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/server-Go-00ADD8)
 ![XMPP](https://img.shields.io/badge/protocol-XMPP-1d76db)
@@ -35,12 +35,18 @@ encrypt their messages with **OMEMO**.
   threads, pinned messages, polls.
 - “is typing…”, “Seen by” and “Read” (each user can turn them off).
 - Files, images and videos (drag and drop, paste), with a per-account quota.
+- **Link previews** (title, description, picture) fetched by the server, so readers do not reveal
+  their address to the site; never for encrypted messages; can be turned off.
+- **Webhooks** (a program posts into a room) and **bots** with `/weather`-style commands (HMAC-signed
+  request to your program, its answer shown in the room).
 
 **Voice and video**
 - Persistent voice rooms: click and talk; everyone sees who is connected.
 - Relay built into the server (dozens of participants) or automatic peer-to-peer.
 - 1-to-1 audio/video calls, screen sharing, push-to-talk, noise suppression, per-person volume,
   rooms where only members may speak.
+- **Stage rooms**: raise your hand, a moderator gives (and takes back) the floor.
+- Text rooms stay text-only: voice is for voice rooms and private groups.
 
 **Security and privacy**
 - **OMEMO 2 and OMEMO 0.3** end-to-end encryption (messages and files), fingerprints to verify,
@@ -53,10 +59,21 @@ encrypt their messages with **OMEMO**.
 - Dashboard, accounts, connections, reports, rooms, invitations, announcements.
 - Custom roles (e.g. a moderator who is not an administrator), file quotas and cleanup, audit log,
   backup.
+- **First-run assistant** in the browser: administrator account, sign-ups, e-mail, security —
+  protected by a code printed in the server's console.
 - Anti-abuse: sign-ups open / with a question / by invitation / closed, **e-mail address
   confirmation** (optionally restricted to some domains), per-IP limits, anti-flood, bans, blocked
   federated servers.
+- Configurable **password policy**: length, kinds of characters, common passwords, data breaches
+  (Have I Been Pwned, k-anonymity).
+- **Automatic moderation**: banned words (accents and disguised digits ignored, wildcards), link
+  and mention limits, no links for new accounts, repeated messages, penalty (block or mute),
+  **anti-raid** (sign-ups suspended during a rush).
 - Monitoring: **Prometheus** metrics (`/metrics`) and status page (`/status`).
+
+**Desktop application** (Windows, Linux) — [desktop/](desktop/README.md)
+- Its own window, notification-area icon with unread count, start with the system, **global
+  push-to-talk** (works while gaming), screen picker.
 
 **Languages**
 - Interface in **English** and **French**; everyone picks their own (settings or login page), the
@@ -75,6 +92,7 @@ encrypt their messages with **OMEMO**.
 | | |
 |---|---|
 | **Server** | Windows 10/11 64-bit, Linux x86-64 and ARM64 (Raspberry Pi 4/5) — static binaries; macOS by building from source |
+| **Desktop app** | Windows 10/11 64-bit, Linux x86-64 (AppImage, .deb, .tar.gz) — Electron |
 | **Web app** | recent browsers: Chrome, Edge, Firefox, Safari; installable on Windows, macOS, Linux, Android, iOS (16.4+ for notifications). Automated tests run on Chromium |
 | **XMPP apps** | Conversations, Monal, Gajim, Dino, Siskin, Cheogram… (ports 5222 STARTTLS / 5223 TLS) |
 | **Other servers** | federation with Prosody, ejabberd, Openfire… (tested with Prosody 0.12) |
@@ -101,8 +119,10 @@ RFC 6120/6121/7395 (XMPP, WebSocket), SASL SCRAM-SHA-256/SHA-1, XEP-0030, 0045 (
    `dissonance-windows-amd64.exe`, `dissonance-linux-amd64` or `dissonance-linux-arm64`.
 2. Run it (double-click on Windows; `chmod +x dissonance-linux-amd64 && ./dissonance-linux-amd64`
    on Linux).
-3. Open <http://localhost:5280> and create an account: **the first account created becomes
-   administrator**. Pick “English” in the language menu at the bottom of the login page (or set
+3. The browser opens (on Windows) on the **first-run assistant**; otherwise open the address
+   printed in the console (`http://localhost:5280/?setup=CODE`). The setup code printed in the
+   console protects the assistant: only whoever started the server can create the administrator
+   account (with `setup = non`, the first account created becomes administrator, as before). Pick “English” in the language menu at the bottom of the login page (or set
    the default language in Administration → Languages).
 
 On first start, a commented `dissonance.ini` file is created next to the program: every option is
@@ -206,7 +226,7 @@ automatically). **Backup**: the `data/` folder (or Administration → Backup; wi
 Go ≥ 1.24, Node.js 22 and [Bun](https://bun.sh):
 
 ```sh
-git clone https://github.com/CaptainGrosCHEH/dissonance.git && cd dissonance
+git clone https://github.com/VOTRE-COMPTE/dissonance.git && cd dissonance
 cd client && npm install && node build.mjs && cd ..   # web app → server/web
 ./scripts/build-release.sh                            # binaries (SQLite and MariaDB included) in build/
 ```

@@ -10,6 +10,7 @@ import { PersonAvatar, personHandlers } from './People';
 import { pttKeyLabel } from './VoiceSettings';
 import { GifPicker, StickerPicker } from './Pictures';
 import { locale, t, tn } from '../i18n';
+import { LinkPreview, previewableLink } from './LinkPreview';
 
 const decryptedUrls = new Map<string, Promise<string>>();
 
@@ -208,6 +209,7 @@ function MessageList({ c, thread }: { c: Conversation; thread?: string }) {
               <span className="msg-author" role="button" tabIndex={0} {...personHandlers({ jid: m.authorJid, nick: room ? m.author : undefined, room }, true)}>
                 {room ? m.author : store.displayName(m.authorJid)}
               </span>
+              {room && m.bot ? <span className="bot-tag" title={t("Message d’un bot ou d’un webhook : {name}", { name: m.bot })}>{t("BOT")}</span> : null}
               <span className="msg-time">{formatTime(m.stamp)}</span>
               {m.encrypted ? <span className={'msg-lock' + (m.trust === 'undecided' || m.trust === 'untrusted' ? ' warn' : '')} title={m.trust === 'undecided' || m.trust === 'untrusted' ? t("Chiffré, appareil non approuvé") : t("Chiffré de bout en bout (OMEMO)")}><Icon name="lock" size={12} /></span> : null}
             </div>
@@ -218,6 +220,7 @@ function MessageList({ c, thread }: { c: Conversation; thread?: string }) {
           {m.poll ? <PollView c={c} m={m} /> : null}
           {m.body && !onlyLink && !m.poll ? <div className={'msg-text' + (isEmojiOnly(m.body) || isCustomEmojiOnly(m.body) ? ' jumbo' : '')}><RichText text={m.body} mentions={room ? mentionNicks(room) : undefined} />{m.edited ? <span className="edited" title={m.editStamp ? t("Modifié le ") + m.editStamp.toLocaleString(locale()) : t("Modifié")}>{" "}{t("(modifié)")}</span> : null}</div> : null}
           {m.attachment ? <AttachmentView a={m.attachment} /> : null}
+          {previewableLink(m) ? <LinkPreview url={previewableLink(m)} /> : null}
           <Reactions c={c} m={m} />
           {!thread && answers.get(store.threadId(c, m) ?? '')?.length ? (() => {
             const list = answers.get(store.threadId(c, m)!)!;
@@ -398,6 +401,9 @@ function Composer({ c, placeholder, thread }: { c: Conversation; placeholder: st
     const pos = mention.start + nick.length + 2;
     setTimeout(() => (area.current?.focus(), area.current?.setSelectionRange(pos, pos)), 0);
   };
+  // "/commande": the bots of the server usable in this room
+  const commands = c.kind === 'room' && /^\/[a-z0-9_-]*$/i.test(text) && !store.encryptionOn(c.key)
+    ? store.commandsFor(c.jid).filter((k) => k.trigger.startsWith(text.slice(1).toLowerCase())).slice(0, 8) : [];
   const visitor = c.kind === 'room' && store.myRole(c.jid) === 'visitor';
   const replying = !thread && store.replying?.key === c.key ? store.replying.msg : null;
   const editing = !thread && store.editing?.key === c.key ? store.editing.msg : null;
@@ -434,6 +440,15 @@ function Composer({ c, placeholder, thread }: { c: Conversation; placeholder: st
             : <span>{t("Réponse à")}{" "}<b>{c.kind === 'room' ? replying!.author : store.displayName(replying!.authorJid)}</b> : <span className="muted">{replying!.retracted ? t("message supprimé") : replying!.body.slice(0, 120)}</span></span>}
           <span className="muted small">{t("Échap pour annuler")}</span>
           <button className="icon-btn small" onClick={() => store.cancelCompose()} aria-label={editing ? t("Annuler la modification") : t("Annuler la réponse")}><Icon name="x" size={16} /></button>
+        </div>
+      ) : null}
+      {commands.length && !candidates.length ? (
+        <div className="mention-list" role="listbox" aria-label={t("Commandes")}>
+          {commands.map((k) => (
+            <button key={k.trigger} role="option" aria-selected={false} onMouseDown={(e: any) => (e.preventDefault(), setText('/' + k.trigger + ' '), area.current?.focus())}>
+              <b>/{k.trigger}</b>{" "}<span className="muted small">{k.description || k.name}</span>
+            </button>
+          ))}
         </div>
       ) : null}
       {candidates.length ? (
@@ -583,8 +598,36 @@ function VoiceGrid({ room, big }: { room: string; big?: boolean }) {
           {p.video && p.canvas ? <NodeSlot node={p.canvas} className="tile-canvas" />
             : p.video && (p as any).stream ? <StreamVideo stream={(p as any).stream} className="tile-video" />
             : <PersonAvatar jid={p.jid} name={p.nick} size={64} />}
-          <span className="tile-name">{p.nick}{p.screen ? t(" — partage d’écran") : ''}{!p.audio ? ' 🔇' : ''}{p.canSpeak === false ? t(" · auditeur") : ''}{store.volumes[p.jid || p.nick] !== undefined && store.volumes[p.jid || p.nick] !== 1 ? ` · ${Math.round(store.volumes[p.jid || p.nick] * 100)} %` : ''}</span>
+          <span className="tile-name">{(store.group.hands.get(room) ?? []).some((h) => h.jid === p.jid) ? '✋ ' : ''}{p.nick}{p.screen ? t(" — partage d’écran") : ''}{!p.audio ? ' 🔇' : ''}{p.canSpeak === false ? t(" · auditeur") : ''}{store.volumes[p.jid || p.nick] !== undefined && store.volumes[p.jid || p.nick] !== 1 ? ` · ${Math.round(store.volumes[p.jid || p.nick] * 100)} %` : ''}</span>
           {p.screen ? <span className="live-tag tile-live">{t("EN DIRECT")}</span> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Stage rooms, for moderators: raised hands, and the people who have been given the floor. */
+function StageQueue({ room }: { room: string }) {
+  const hands = store.group.hands.get(room) ?? [];
+  const inside = store.roomCalls.get(room) ?? [];
+  const meta = store.rooms.get(room);
+  const staff = (jid: string) => meta?.occupants.some((o) => o.jid === jid && o.role === 'moderator');
+  const speakers = inside.filter((p) => p.canSpeak && p.jid && p.jid !== store.me && !staff(p.jid));
+  return (
+    <div className="stage-queue" aria-label={t("Demandes de parole")}>
+      <h3>{tn("{n} main levée", "{n} mains levées", { n: hands.length })}</h3>
+      {hands.map((h) => (
+        <div key={h.jid} className="stage-row" data-jid={h.jid}>
+          <span>✋ {h.nick}</span>
+          <button className="small-btn primary" onClick={() => void store.setSpeaker(room, h.jid, true)}>{t("Donner la parole")}</button>
+          <button className="small-btn" onClick={() => void store.setSpeaker(room, h.jid, false)}>{t("Refuser")}</button>
+        </div>
+      ))}
+      {speakers.length ? <h3>{t("Ont la parole")}</h3> : null}
+      {speakers.map((p) => (
+        <div key={p.jid} className="stage-row" data-jid={p.jid}>
+          <span>🎙️ {p.nick}</span>
+          <button className="small-btn" onClick={() => void store.setSpeaker(room, p.jid, false)}>{t("Retirer la parole")}</button>
         </div>
       ))}
     </div>
@@ -615,7 +658,12 @@ function VoiceChannelView({ c, title }: { c: Conversation; title: string }) {
           {gc ? (
             <>
               <VoiceGrid room={c.jid} big />
-              {(gc as any).canSpeak === false ? <p className="listener-note" role="status"><Icon name="micOff" size={16} />{" "}{t("Tu écoutes : la parole est réservée")}{" "}{room?.voiceSpeak === 'members' ? t("aux membres du salon") : t("aux personnes non muettes")}.</p> : null}
+              {(gc as any).canSpeak === false && room?.voiceSpeak === 'stage' ? (
+                <p className="listener-note" role="status"><Icon name="micOff" size={16} />{" "}{store.handRaised(c.jid) ? t("Main levée : attendez qu’un modérateur vous donne la parole.") : t("Salon de conférence : levez la main pour demander la parole.")}{" "}
+                  <button className="small-btn" name="raise-hand" aria-pressed={store.handRaised(c.jid)} onClick={() => void store.raiseHand(c.jid, !store.handRaised(c.jid))}>✋ {store.handRaised(c.jid) ? t("Baisser la main") : t("Lever la main")}</button>
+                </p>
+              ) : (gc as any).canSpeak === false ? <p className="listener-note" role="status"><Icon name="micOff" size={16} />{" "}{t("Tu écoutes : la parole est réservée")}{" "}{room?.voiceSpeak === 'members' ? t("aux membres du salon") : t("aux personnes non muettes")}.</p> : null}
+              {room?.voiceSpeak === 'stage' && (store.isModerator(c.jid) || room.affiliation === 'owner' || room.affiliation === 'admin') ? <StageQueue room={c.jid} /> : null}
               {store.voicePrefs.mode === 'ptt' && (gc as any).canSpeak !== false ? (
                 <button className={'ptt-btn' + (store.pttDown ? ' on' : '')} onPointerDown={(e: any) => (e.currentTarget.setPointerCapture?.(e.pointerId), store.setPtt(true))}
                   onPointerUp={() => store.setPtt(false)} onPointerCancel={() => store.setPtt(false)} aria-pressed={store.pttDown}>
@@ -719,7 +767,8 @@ export function Chat() {
           {encButtons}
           {isRoom ? (
             <>
-              <button className={'icon-btn' + (inVoiceHere ? ' on' : '')} onClick={() => (inVoiceHere ? store.leaveVoice() : void store.joinVoice(c.jid))} title={inVoiceHere ? t("Quitter le vocal") : t("Rejoindre le vocal")} aria-label={inVoiceHere ? t("Quitter le vocal") : t("Rejoindre le vocal")}><Icon name="speaker" /></button>
+              {/* voice only in private groups: a public text room stays text (voice rooms are separate) */}
+              {room?.membersOnly ? <button className={'icon-btn' + (inVoiceHere ? ' on' : '')} onClick={() => (inVoiceHere ? store.leaveVoice() : void store.joinVoice(c.jid))} title={inVoiceHere ? t("Quitter le vocal") : t("Rejoindre le vocal")} aria-label={inVoiceHere ? t("Quitter le vocal") : t("Rejoindre le vocal")}><Icon name="speaker" /></button> : null}
               <button className="icon-btn" onClick={() => (store.modal = { kind: 'roomSettings', data: c.jid }, store.bump())} title={t("Paramètres du salon")} aria-label={t("Paramètres du salon")}><Icon name="gear" /></button>
               <button className={'icon-btn' + (store.showMembers ? ' on' : '')} onClick={() => (store.search = null, store.showMembers = !store.showMembers, store.bump())} title={t("Membres")} aria-label={t("Afficher les membres")}><Icon name="users" /></button>
             </>

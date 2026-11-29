@@ -130,13 +130,17 @@ test('salon : création, découverte par un autre, discussion, membres', async (
 });
 
 test('salon vocal : rejoindre, tuiles, indicateur dans la liste des salons', async () => {
-  await alice.getByRole('button', { name: 'Rejoindre le vocal' }).first().click();
+  // voice happens in voice rooms (text rooms have none)
+  const vocal = await alice.evaluate(() => window.xmppChatStore.createChannel('Vocal', '', true));
+  await alice.evaluate((r) => (window.xmppChatStore.section = 'channels', window.xmppChatStore.open('room:' + r)), vocal);
+  await alice.locator('.voice-lobby').getByRole('button', { name: 'Rejoindre le vocal' }).click();
   await alice.locator('.voice-panel').waitFor();
-  await bob.getByRole('button', { name: 'Rejoindre le vocal' }).first().click();
+  await bob.getByRole('button', { name: 'Salons', exact: true }).click();
+  await bob.locator(`[data-voice="${vocal}"]`).click();
   await alice.locator('.voice-grid .tile', { hasText: 'bob' }).waitFor();
   await bob.locator('.voice-grid .tile', { hasText: 'alice' }).waitFor();
   // camera on for alice
-  await alice.getByRole('button', { name: 'Activer la caméra' }).click();
+  await alice.getByRole('button', { name: 'Activer la caméra' }).first().click();
   await bob.waitForFunction(() => document.querySelector('.voice-grid .tile canvas')?.width > 0, null, { timeout: 15000 });
   await bob.getByRole('button', { name: 'Salons', exact: true }).click();
   await bob.locator('.voice-users .voice-user', { hasText: 'alice' }).waitFor();

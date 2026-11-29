@@ -7,6 +7,7 @@ import { ProfileCard } from './People';
 import { SecurityModal } from './Security';
 import { VoiceSettings } from './VoiceSettings';
 import { N_, t } from '../i18n';
+import { RoomWebhooks } from './Bots';
 
 const close = () => {
   store.modal = null;
@@ -187,6 +188,10 @@ function Settings() {
             <label className="check">
               <input type="checkbox" checked={store.pushPreview} onChange={(e: any) => void store.enablePush(e.target.checked)} />{" "}{t("Afficher le contenu des messages dans les notifications")}</label>
           ) : null}
+          {store.linkPreviews ? (
+            <label className="check">
+              <input type="checkbox" name="show-previews" checked={store.showPreviews} onChange={(e: any) => store.setShowPreviews(e.target.checked)} />{" "}{t("Afficher un aperçu des liens (titre, image)")}</label>
+          ) : null}
           <div className="settings-row">
             <span><Icon name="install" size={18} />{" "}{t("Application")}</span>
             {standalone ? <span className="ok-text">{t("installée")}</span>
@@ -264,6 +269,7 @@ function RoomSettings({ jid }: { jid: string }) {
               <label>{t("Qui peut parler dans ce salon vocal ?")}<select name="voice-speak" value={cfg.voiceSpeak ?? 'all'} onChange={(e: any) => setCfg({ ...cfg, voiceSpeak: e.target.value })}>
                   <option value="all">{t("tout le monde")}</option>
                   <option value="members">{t("les membres et modérateurs (les autres écoutent)")}</option>
+                  <option value="stage">{t("conférence : les modérateurs, et ceux à qui ils donnent la parole (main levée)")}</option>
                 </select>
               </label>
             ) : null}
@@ -274,6 +280,7 @@ function RoomSettings({ jid }: { jid: string }) {
           </>
         ) : null}
         <p className="muted small">{t("Adresse : {jid}", { jid })}</p>
+        {room && (room.affiliation === 'owner' || room.affiliation === 'admin') ? <RoomWebhooks room={jid} /> : null}
         {err ? <div className="error">{err}</div> : null}
         <div className="modal-foot">
           <button type="button" className="danger-btn" onClick={() => (close(), void store.leaveRoom(jid))}>{t("Quitter")}</button>

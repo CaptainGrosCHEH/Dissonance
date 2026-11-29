@@ -63,6 +63,8 @@ export interface RoomConfig {
 }
 
 export interface GroupMessage {
+  /** posted by a webhook or bot of the server (its name) */
+  bot?: string;
   /** poll carried by this message */
   poll?: PollDef;
   /** thread (id of its first message) */
@@ -718,6 +720,7 @@ export class MucManager extends Emitter<MucEvents> {
       meta,
       poll: parsePoll(el),
       thread: threadOf(el),
+      bot: child(el, 'bot', 'urn:xmppchat:bot:0')?.getAttribute('name') ?? undefined,
     };
   }
 

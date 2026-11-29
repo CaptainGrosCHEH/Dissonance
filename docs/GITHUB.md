@@ -2,19 +2,19 @@
 
 ## 1. Avant le premier `git push`
 
-- [ ] Remplacer **`CaptainGrosCHEH`** par votre nom d'utilisateur ou d'organisation GitHub :
+- [ ] Remplacer **`VOTRE-COMPTE`** par votre nom d'utilisateur ou d'organisation GitHub :
   `README.md` (badge, liens), `server/main.go` (`defaultSourceURL`, lien « code source » exigé par
   l'AGPL), `docs/GITHUB.md`.
   ```sh
-  grep -rl CaptainGrosCHEH --exclude-dir=node_modules . | xargs sed -i 's/CaptainGrosCHEH/monpseudo/g'
+  grep -rl VOTRE-COMPTE --exclude-dir=node_modules . | xargs sed -i 's/VOTRE-COMPTE/monpseudo/g'
   ```
 - [ ] Vérifier qu'aucune donnée réelle n'est dans le dossier : `data/`, `*.db`, `vapid.pem`,
   `dissonance.ini`, `letsencrypt/` sont exclus par `.gitignore` — `git status` ne doit pas les montrer.
 - [ ] Premier dépôt :
   ```sh
   git init -b main && git add . && git status   # relire la liste !
-  git commit -m "Dissonance 1.12"
-  git remote add origin https://github.com/CaptainGrosCHEH/dissonance.git && git push -u origin main
+  git commit -m "Dissonance 1.13"
+  git remote add origin https://github.com/VOTRE-COMPTE/dissonance.git && git push -u origin main
   ```
 
 ## 2. Page du dépôt (bouton ⚙ à côté de « About »)
@@ -31,7 +31,7 @@ En anglais, si vous visez un public international :
 
 **Topics** :
 `xmpp` `jabber` `chat` `self-hosted` `voice-chat` `webrtc` `omemo` `end-to-end-encryption`
-`pwa` `golang` `react` `typescript` `messaging` `video-calls` `federation` `french`
+`pwa` `golang` `react` `typescript` `messaging` `video-calls` `federation` `electron` `french`
 
 **Website** : l'adresse d'une instance de démonstration si vous en avez une.
 
@@ -47,14 +47,17 @@ En anglais, si vous visez un public international :
 
 ## 4. Première release
 
-**Releases → Draft a new release** → tag `v1.12` → titre « Dissonance 1.12 ». Le workflow
+**Releases → Draft a new release** → tag `v1.13` → titre « Dissonance 1.13 ». Le workflow
 construit et joint les binaires automatiquement. Texte proposé :
 
 > Première version publique.
 >
 > **Télécharger** : `dissonance-windows-amd64.exe` (Windows 10/11), `dissonance-linux-amd64`,
-> `dissonance-linux-arm64` (Raspberry Pi 4/5). Lancer, ouvrir http://localhost:5280, créer le
-> premier compte (administrateur).
+> `dissonance-linux-arm64` (Raspberry Pi 4/5). Lancer : l'assistant de premier lancement s'ouvre
+> dans le navigateur (code d'installation affiché dans la console).
+>
+> **Application de bureau** : `Dissonance-1.13.0-win-x64.exe` / `…-portable.exe` / `…-win-x64.zip`
+> (Windows), `…-linux-x86_64.AppImage`, `…-linux-amd64.deb`, `…-linux-x64.tar.gz` (Linux).
 >
 > Interface en français et en anglais (autres langues ajoutables), audit de sécurité
 > (`docs/AUDIT-SECURITE.md`), OMEMO 2.

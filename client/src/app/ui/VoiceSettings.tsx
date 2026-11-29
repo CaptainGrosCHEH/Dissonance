@@ -87,6 +87,7 @@ export function VoiceSettings() {
             <button type="button" className="small-btn" onClick={() => setCapturing(true)}>{capturing ? t("Appuie sur une touche") : t("Changer")}</button>
           </div>
         ) : null}
+        {p.mode === 'ptt' ? <p className="muted small">{(window as any).dissonanceDesktop?.globalPtt ? t("Application de bureau : la touche fonctionne aussi quand Dissonance n’est pas au premier plan (jeu, autre application).") : t("Dans le navigateur, la touche ne fonctionne que dans l’onglet de Dissonance ; l’application de bureau (Windows, Linux) la capte partout.")}</p> : null}
         <fieldset className="radio-list">
           <legend>{t("Traitement du micro")}</legend>
           <label className="check"><input type="checkbox" checked={p.noiseSuppression} onChange={(e: any) => store.saveVoicePrefs({ noiseSuppression: e.target.checked })} />{" "}{t("Suppression du bruit")}</label>

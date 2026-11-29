@@ -430,7 +430,20 @@ func (s *Session) handlePreAuth(el *Elem) bool {
 		s.SendElem(saslFailure("aborted"))
 		return true
 	case el.NS == nsClient && el.Name == "iq" && el.Child("query", nsRegister) != nil:
+		if el.Attr("type") == "set" {
+			// password rules first, without the server lock (the breach check uses the network)
+			user, pass := registerCredentials(el.Child("query", nsRegister))
+			if err := s.srv.passwordAllowed(user, pass); err != nil {
+				s.SendElem(withErrorText(stanzaError(el, "modify", "not-acceptable"), err.Error()))
+				return true
+			}
+		}
 		s.srv.mu.Lock()
+		if s.srv.setupPending() {
+			s.srv.mu.Unlock()
+			s.SendElem(withErrorText(stanzaError(el, "cancel", "not-allowed"), "Le serveur n’est pas encore configuré : terminez l’assistant de premier lancement."))
+			return true
+		}
 		if !s.srv.registrationOpen() {
 			s.srv.mu.Unlock()
 			s.SendElem(stanzaError(el, "cancel", "not-allowed"))

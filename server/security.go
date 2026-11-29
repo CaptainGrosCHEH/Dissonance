@@ -67,6 +67,8 @@ type UserSecurity struct {
 	Unverified bool   `json:"unverified,omitempty"`
 	VerifyHash string `json:"verifyHash,omitempty"` // SHA-256 of the link's token
 	VerifySent string `json:"verifySent,omitempty"` // creation of the account (RFC 3339)
+	// creation of the account (RFC 3339; empty for accounts made before 1.13)
+	Created string `json:"created,omitempty"`
 }
 
 type TrustedDevice struct {
@@ -465,13 +467,18 @@ func (srv *Server) handleAccountIQ(s *Session, el *Elem, q *Elem) {
 			bad("not-authorized", "Mot de passe actuel incorrect.")
 			return
 		}
-		if len(q.Attr("new")) < 6 {
-			bad("not-acceptable", "6 caractères au minimum.")
+		pw := q.Attr("new")
+		if err := srv.checkNewPassword(u.Name, pw); err != nil {
+			bad("not-acceptable", err.Error())
 			return
 		}
-		srv.setPassword(u, q.Attr("new"), s)
-		log.Printf("%s : mot de passe changé", s.bare())
-		ok()
+		srv.withBreachCheck(pw, func(err error) { bad("not-acceptable", err.Error()) }, func() {
+			if u := srv.store.Users[s.user]; u != nil {
+				srv.setPassword(u, pw, s)
+				log.Printf("%s : mot de passe changé", s.bare())
+				ok()
+			}
+		})
 
 	case q.Name == "export-token" && typ == "get" && s.appPass == "":
 		tok := randID() + randID()
@@ -689,16 +696,22 @@ func (srv *Server) handleResetHTTP(w http.ResponseWriter, r *http.Request) {
 	tok, pw := r.FormValue("token"), r.FormValue("password")
 	resetTokens.Lock()
 	t, ok := resetTokens.m[tok]
-	if ok && len(pw) >= 6 {
-		delete(resetTokens.m, tok)
-	}
 	resetTokens.Unlock()
 	if !ok || time.Now().After(t.exp) {
 		http.Error(w, "Lien expiré ou déjà utilisé.", http.StatusForbidden)
 		return
 	}
-	if len(pw) < 6 {
-		http.Error(w, "6 caractères au minimum.", http.StatusBadRequest)
+	// the link stays valid until a password following the rules is chosen
+	if err := srv.passwordAllowed(t.user, pw); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	resetTokens.Lock()
+	_, still := resetTokens.m[tok]
+	delete(resetTokens.m, tok)
+	resetTokens.Unlock()
+	if !still {
+		http.Error(w, "Lien expiré ou déjà utilisé.", http.StatusForbidden)
 		return
 	}
 	srv.mu.Lock()

@@ -147,7 +147,7 @@ test('appel de groupe sans relais (mesh WebRTC) dans un salon', async () => {
   const b = await loginB();
   await a.evaluate(() => window.muc.ready);
   await b.evaluate(() => window.muc.ready);
-  const room = await a.evaluate(async () => (await window.muc.createRoom('Interop vocal', 'A', { persistent: false })).jid);
+  const room = await a.evaluate(async () => (await window.muc.createRoom('Interop vocal', 'A', { persistent: false, voice: true })).jid);
   try {
     await b.evaluate((j) => window.muc.join(j, 'B'), room);
     const mode = await a.evaluate((j) => window.group.modeFor(j), room);

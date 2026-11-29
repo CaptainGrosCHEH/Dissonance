@@ -10,7 +10,7 @@ before(async () => {
   env = await startEnv();
   for (const u of users) await (await env.login(u, `secret-${u}`, { register: true })).context().close();
   const a = await env.login('alice', 'secret-alice');
-  room = await a.evaluate(async () => (await window.muc.createChannel('Vocal', 'Alice')).jid);
+  room = await a.evaluate(async () => (await window.muc.createChannel('Vocal', 'Alice', '', true)).jid);
   await env.closeAll();
 });
 afterEach(() => env?.closeAll());
@@ -154,7 +154,7 @@ test("exclu du salon = exclu de l'appel", async () => {
 test('changer de salon vocal quitte le précédent', async () => {
   const alice = await enter('alice');
   const bob = await enter('bob');
-  const other = await alice.evaluate(async () => (await window.muc.createChannel('Vocal 2', 'Alice')).jid);
+  const other = await alice.evaluate(async () => (await window.muc.createChannel('Vocal 2', 'Alice', '', true)).jid);
   await alice.evaluate((r) => window.joinGroup(r), room);
   await bob.evaluate((r) => window.joinGroup(r), room);
   await alice.evaluate((r) => window.joinGroup(r), other);

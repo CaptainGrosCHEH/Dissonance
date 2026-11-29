@@ -267,6 +267,10 @@ export class AdminClient {
     const el = await this.call('set', 'announce', {}, x('text', {}, text));
     return parseInt(childText(el, 'sent') ?? '0', 10);
   }
+  /** anti-raid: suspend sign-ups for some minutes (-1 = until lifted, 0 = reopen) */
+  lockdown(minutes: number) {
+    return this.call('set', 'lockdown', { minutes });
+  }
   deleteUpload(url: string) {
     return this.call('set', 'delete-upload', { url });
   }

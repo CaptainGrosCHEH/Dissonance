@@ -1,0 +1,11 @@
+body { display: block; padding: 16px; }
+h2 { margin: 0 0 10px; font-size: 18px; }
+.tabs { display: flex; gap: 6px; }
+.tab { margin: 0; background: var(--input); padding: 6px 12px; font-size: 13px; }
+.tab.on { background: var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 12px 0; max-height: 380px; overflow: auto; }
+.src { margin: 0; padding: 6px; background: var(--card); border: 2px solid transparent; border-radius: 8px; text-align: left; color: var(--text); font-size: 12px; }
+.src img { width: 100%; aspect-ratio: 16/9; object-fit: contain; background: #000; border-radius: 4px; display: block; }
+.src span { display: block; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.src.on { border-color: var(--accent); }
+.end { justify-content: flex-end; }

@@ -72,6 +72,92 @@ type Relay struct {
 	rooms  map[string]*CallRoom
 	tokens map[string]*callToken
 	srv    *Server
+	// stage rooms: raised hands (in order) and people given the floor, by room JID
+	stage map[string]*stageState
+}
+
+type stageState struct {
+	hands    []stageHand
+	speakers map[string]bool
+}
+
+type stageHand struct{ JID, Nick string }
+
+// stageOf: the stage state of a room (created when needed; r.mu held).
+func (r *Relay) stageOf(roomJ string) *stageState {
+	st := r.stage[roomJ]
+	if st == nil {
+		st = &stageState{speakers: map[string]bool{}}
+		r.stage[roomJ] = st
+	}
+	return st
+}
+
+func (r *Relay) isSpeaker(roomJ, bare string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st := r.stage[roomJ]
+	return st != nil && st.speakers[bare]
+}
+
+// setHand raises or lowers a hand; false when nothing changed.
+func (r *Relay) setHand(roomJ, bare, nick string, up bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st := r.stageOf(roomJ)
+	for i, h := range st.hands {
+		if h.JID == bare {
+			if up {
+				return false
+			}
+			st.hands = append(st.hands[:i:i], st.hands[i+1:]...)
+			return true
+		}
+	}
+	if !up || len(st.hands) >= 200 {
+		return false
+	}
+	st.hands = append(st.hands, stageHand{bare, nick})
+	return true
+}
+
+// setSpeaker gives or takes the floor (the hand goes down either way).
+func (r *Relay) setSpeaker(roomJ, bare string, allow bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st := r.stageOf(roomJ)
+	if allow {
+		st.speakers[bare] = true
+	} else {
+		delete(st.speakers, bare)
+	}
+	for i, h := range st.hands {
+		if h.JID == bare {
+			st.hands = append(st.hands[:i:i], st.hands[i+1:]...)
+			break
+		}
+	}
+}
+
+// forgetStage: someone left the call (no connection of theirs remains): hand and floor are gone (r.mu held).
+func (r *Relay) forgetStage(roomJ, bare string, cr *CallRoom) {
+	for _, p := range cr.peers {
+		if p.JID == bare {
+			return
+		}
+	}
+	if st := r.stage[roomJ]; st != nil {
+		delete(st.speakers, bare)
+		for i, h := range st.hands {
+			if h.JID == bare {
+				st.hands = append(st.hands[:i:i], st.hands[i+1:]...)
+				break
+			}
+		}
+		if len(st.speakers) == 0 && len(st.hands) == 0 {
+			delete(r.stage, roomJ)
+		}
+	}
 }
 
 // counts: calls in progress and people in them (administration).
@@ -88,7 +174,7 @@ func (r *Relay) counts() (calls, people int) {
 }
 
 func newRelay(srv *Server) *Relay {
-	return &Relay{rooms: map[string]*CallRoom{}, tokens: map[string]*callToken{}, srv: srv}
+	return &Relay{rooms: map[string]*CallRoom{}, tokens: map[string]*callToken{}, srv: srv, stage: map[string]*stageState{}}
 }
 
 // ---------- XMPP side (called with srv.mu held) ----------
@@ -109,8 +195,13 @@ func (srv *Server) groupCallIQ(s *Session, el *Elem, room *Room, occ *Occupant, 
 			s.SendElem(mucErr(roomJ, el, "auth", "forbidden"))
 			return
 		}
+		if !room.voiceAllowed() {
+			s.SendElem(withErrorText(mucErr(roomJ, el, "cancel", "not-allowed"), "Pas de vocal dans un salon textuel : utilisez un salon vocal."))
+			return
+		}
 		tok := randID() + randID() + randID()
 		r := srv.relay
+		can := srv.canSpeakIn(room, s.bare()) // before r.mu (it takes it)
 		r.mu.Lock()
 		now := time.Now()
 		for k, t := range r.tokens {
@@ -118,11 +209,45 @@ func (srv *Server) groupCallIQ(s *Session, el *Elem, room *Room, occ *Occupant, 
 				delete(r.tokens, k)
 			}
 		}
-		r.tokens[tok] = &callToken{room: roomJ, user: s.bare(), nick: occ.Nick, canSpeak: room.canSpeak(s.bare()), expires: now.Add(60 * time.Second)}
+		r.tokens[tok] = &callToken{room: roomJ, user: s.bare(), nick: occ.Nick, canSpeak: can, expires: now.Add(60 * time.Second)}
 		r.mu.Unlock()
 		s.SendElem(iqResult(el, roomJ).Add(E("token", nsGroupCall, "url", srv.mediaURL()).T(tok)))
 	case "call":
 		s.SendElem(iqResult(el, roomJ).Add(srv.relay.callElem(roomJ)))
+	case "hand": // stage rooms: ask for the floor (or stop asking)
+		if el.Attr("type") != "set" || occ == nil || room.Config.VoiceSpeak != "stage" || occ.Role == "visitor" {
+			s.SendElem(mucErr(roomJ, el, "cancel", "not-allowed"))
+			return
+		}
+		up := q.Attr("raised") != "0"
+		if up && srv.canSpeakIn(room, s.bare()) {
+			s.SendElem(iqResult(el, roomJ))
+			return
+		}
+		if srv.relay.setHand(roomJ, s.bare(), occ.Nick, up) {
+			go srv.relay.notifyRoom(roomJ)
+		}
+		s.SendElem(iqResult(el, roomJ))
+	case "speaker": // stage rooms: a moderator gives or takes the floor
+		if el.Attr("type") != "set" || occ == nil || room.Config.VoiceSpeak != "stage" || (occ.Role != "moderator" && affRank[room.aff(s.bare())] < affRank["admin"]) {
+			s.SendElem(mucErr(roomJ, el, "auth", "forbidden"))
+			return
+		}
+		who := ParseJID(q.Attr("jid")).Bare()
+		if who == "" {
+			s.SendElem(mucErr(roomJ, el, "modify", "bad-request"))
+			return
+		}
+		srv.relay.setSpeaker(roomJ, who, q.Attr("allow") != "0")
+		go func() {
+			srv.relay.updateSpeak(roomJ, func(bare string) bool {
+				srv.mu.Lock()
+				defer srv.mu.Unlock()
+				return srv.canSpeakIn(room, bare)
+			})
+			srv.relay.notifyRoom(roomJ)
+		}()
+		s.SendElem(iqResult(el, roomJ))
 	default:
 		s.SendElem(mucErr(roomJ, el, "cancel", "feature-not-implemented"))
 	}
@@ -138,7 +263,13 @@ func (r *Relay) callElem(roomJ string) *Elem {
 			if p.Screen {
 				pe.SetAttr("screen", "1")
 			}
+			pe.SetAttr("speak", boolStr(p.CanSpeak))
 			c.Add(pe)
+		}
+	}
+	if st := r.stage[roomJ]; st != nil {
+		for _, h := range st.hands {
+			c.Add(E("hand", nsGroupCall, "jid", h.JID, "nick", h.Nick))
 		}
 	}
 	return c
@@ -278,6 +409,7 @@ func (r *Relay) handleMedia(w http.ResponseWriter, req *http.Request) {
 			o.sendText(jsonMsg(map[string]any{"t": "leave", "id": p.ID}))
 			delete(o.needKey, p.ID)
 		}
+		r.forgetStage(t.room, p.JID, cr)
 		if len(cr.peers) == 0 && r.rooms[t.room] == cr {
 			delete(r.rooms, t.room)
 		}
