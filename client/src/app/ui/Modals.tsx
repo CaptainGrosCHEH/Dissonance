@@ -40,8 +40,12 @@ function CreateMenu() {
   return (
     <Modal title={t("Créer ou rejoindre")} onClose={close}>
       <div className="choice-list">
-        <button className="choice" onClick={() => go('channel', 'text')}><Icon name="hash" size={28} /><span><b>{t("Nouveau salon")}</b><br /><span className="muted">{t("Salon textuel ouvert à tous")}</span></span></button>
-        <button className="choice" onClick={() => go('channel', 'voice')}><Icon name="speaker" size={28} /><span><b>{t("Nouveau salon vocal")}</b><br /><span className="muted">{t("Un clic pour rejoindre et parler, en un clic")}</span></span></button>
+        {store.canCreateChannels ? (
+          <>
+            <button className="choice" onClick={() => go('channel', 'text')}><Icon name="hash" size={28} /><span><b>{t("Nouveau salon")}</b><br /><span className="muted">{t("Salon textuel ouvert à tous")}</span></span></button>
+            <button className="choice" onClick={() => go('channel', 'voice')}><Icon name="speaker" size={28} /><span><b>{t("Nouveau salon vocal")}</b><br /><span className="muted">{t("Un clic pour rejoindre et parler, en un clic")}</span></span></button>
+          </>
+        ) : <p className="muted small">{t("Sur ce serveur, seuls les administrateurs et les modérateurs créent les salons publics.")}</p>}
         <button className="choice" onClick={() => go('group')}><Icon name="users" size={28} /><span><b>{t("Nouveau groupe privé")}</b><br /><span className="muted">{t("Sur invitation, pour tes amis")}</span></span></button>
         <button className="choice" onClick={() => go('join')}><Icon name="compass" size={28} /><span><b>{t("Rejoindre par adresse")}</b><br /><span className="muted">salon@conference.exemple.fr</span></span></button>
       </div>

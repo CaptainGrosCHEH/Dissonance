@@ -291,6 +291,42 @@ function Rooms() {
   );
 }
 
+/** Resizes a picture to a 256×256 PNG (centered, cropped). */
+async function squareIcon(file: File): Promise<File> {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  const blob: Blob = await new Promise((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('png'))), 'image/png'));
+  return new File([blob], 'server-icon.png', { type: 'image/png' });
+}
+
+/** Icon of the server: shown in the rail, in Explore, and to the users of other Dissonance servers. */
+function ServerIdentity() {
+  const pick = (e: any) => {
+    const f: File | undefined = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    void run(async () => {
+      const up = await store.uploader.upload(await squareIcon(f));
+      await store.admin.setServerIcon(up.url);
+      await store.refreshServerConfig();
+    }, t("Icône du serveur changée"));
+  };
+  return (
+    <div className="server-identity">
+      {store.serverIcon ? <img className="server-icon" src={store.serverIcon} alt={t("Icône du serveur")} width={64} height={64} /> : <span className="server-icon letters big" aria-hidden="true">{(store.serverName || store.client.conn.domain)[0]?.toUpperCase()}</span>}
+      <label className="small-btn file-btn">{t("Choisir une image…")}<input type="file" name="server-icon" accept="image/png,image/jpeg,image/webp,image/gif" onChange={pick} hidden /></label>
+      {store.serverIcon ? <button type="button" className="small-btn ghost" onClick={() => void run(async () => {
+        await store.admin.setServerIcon('');
+        await store.refreshServerConfig();
+      }, t("Icône retirée"))}>{t("Retirer")}</button> : null}
+      <span className="muted small">{t("Carrée de préférence ; elle est recadrée en 256 × 256.")}</span>
+    </div>
+  );
+}
+
 function Settings() {
   const { data, err } = useLoad(() => store.admin.settings());
   const [s, setS] = useState<AdminSettings | null>(null);
@@ -302,8 +338,21 @@ function Settings() {
     <form className="admin-form" onSubmit={(e: Event) => {
       e.preventDefault();
       const { registration: _r, ...rest } = s;
-      void run(async () => setS(await store.admin.saveSettings({ ...rest, extra: { archive_days: s.extra.archive_days ?? '', archive_user_max: s.extra.archive_user_max ?? '', archive_room_max: s.extra.archive_room_max ?? '', metrics_token: s.extra.metrics_token ?? '', link_previews: s.extra.link_previews ?? '' } })), t("Paramètres enregistrés"));
+      void run(async () => (setS(await store.admin.saveSettings({ ...rest, extra: { archive_days: s.extra.archive_days ?? '', archive_user_max: s.extra.archive_user_max ?? '', archive_room_max: s.extra.archive_room_max ?? '', metrics_token: s.extra.metrics_token ?? '', link_previews: s.extra.link_previews ?? '',
+        server_name: s.extra.server_name ?? '', server_description: s.extra.server_description ?? '', room_creation: s.extra.room_creation || 'all' } })), await store.refreshServerConfig()), t("Paramètres enregistrés"));
     }}>
+      <fieldset>
+        <legend>{t("Identité du serveur")}</legend>
+        <ServerIdentity />
+        <label>{t("Nom du serveur")}<input name="server-name" maxLength={40} value={s.extra.server_name ?? ''} placeholder={store.client.conn.domain} onInput={(e: any) => setX('server_name', e.target.value)} /></label>
+        <label>{t("Description (affichée dans Explorer, ici et sur les autres serveurs Dissonance)")}<input name="server-description" maxLength={200} value={s.extra.server_description ?? ''} onInput={(e: any) => setX('server_description', e.target.value)} /></label>
+        <label>{t("Qui peut créer des salons publics ?")}<select name="room-creation" value={s.extra.room_creation || 'all'} onChange={(e: any) => setX('room_creation', e.target.value)}>
+            <option value="all">{t("tout le monde")}</option>
+            <option value="staff">{t("les administrateurs et les modérateurs seulement")}</option>
+          </select>
+        </label>
+        <p className="muted small">{t("Modérateurs : rôles qui ont le droit « Salons et groupes » ou « Signalements ». Tout le monde peut toujours créer des groupes privés.")}</p>
+      </fieldset>
       <label>{t("Taille maximale d’un fichier (Mo)")}<input name="max-upload" type="number" min={1} value={s.maxUploadMB} onInput={(e: any) => setS({ ...s, maxUploadMB: +e.target.value })} /></label>
       <label>{t("Espace par compte (Mo, 0 = illimité)")}<input name="quota" type="number" min={0} value={s.quotaMB} onInput={(e: any) => setS({ ...s, quotaMB: +e.target.value })} /></label>
       <label>{t("Message du jour (affiché à chaque connexion, vide = aucun)")}<textarea name="motd" rows={3} value={s.motd} onInput={(e: any) => setS({ ...s, motd: e.target.value })} />

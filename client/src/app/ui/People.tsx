@@ -88,6 +88,12 @@ export function ContextMenu() {
       {!me && m.jid && rel === 'asked' ? item(t("Demande envoyée"), 'check', () => {}, false, true) : null}
       {!me && m.jid && (rel === 'friend' || rel === 'following') ? item(t("Retirer des amis"), 'x', () => void store.removeContact(m.jid), true) : null}
       {m.jid ? item(t("Copier l’adresse"), 'file', () => void store.copy(m.jid)) : null}
+      {!me && m.jid && !m.room && store.conversations.has('dm:' + m.jid) && store.dmShown(m.jid) ? item(t("Fermer la conversation"), 'x', () => store.closeDm(m.jid)) : null}
+      {!me && m.jid ? <div className="menu-sep" /> : null}
+      {!me && m.jid && !store.isBlocked(m.jid) ? item(t("Bloquer"), 'ban', () => {
+        if (confirm(t("Bloquer {name} ? Vous ne recevrez plus ses messages, ses appels ni ses demandes d’ami, et il ne verra plus si vous êtes en ligne. Dans les salons, ses messages seront masqués.", { name }))) void store.setBlocked(m.jid, true);
+      }, true) : null}
+      {!me && m.jid && store.isBlocked(m.jid) ? item(t("Débloquer"), 'ban', () => void store.setBlocked(m.jid, false)) : null}
       {!me && inMyCall ? (
         <label className="menu-volume" onMouseDown={(e: any) => e.stopPropagation()}>
           <Icon name="speaker" size={16} />{" "}{t("Volume")}<input type="range" min={0} max={200} step={5} value={Math.round((store.volumes[volKey] ?? 1) * 100)} aria-label={t("Volume de {name}", { name })}

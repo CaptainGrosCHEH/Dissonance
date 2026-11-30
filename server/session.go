@@ -37,21 +37,23 @@ type clientConn interface {
 }
 
 type Session struct {
-	srv       *Server
-	ws        clientConn
-	tcp       *tcpStream // native XMPP apps (port 5222/5223); nil for WebSocket
-	ip        string     // address of the client
-	appPass   string     // name of the application password used to log in ("" = account password)
-	needOTP   bool       // two-factor authentication: a code must be given before binding
-	restart   bool       // TCP: the stream restarts (after SASL)
-	since     time.Time
-	id        string
-	user      string
-	resource  string
-	authed    bool
-	bound     bool
-	boundFlag atomic.Bool // bound, readable from other goroutines
-	scram     *scramState
+	srv     *Server
+	ws      clientConn
+	tcp     *tcpStream // native XMPP apps (port 5222/5223); nil for WebSocket
+	ip      string     // address of the client
+	appPass string     // name of the application password used to log in ("" = account password)
+	// asked for the block list: receives its changes (XEP-0191)
+	blockingAsked bool
+	needOTP       bool // two-factor authentication: a code must be given before binding
+	restart       bool // TCP: the stream restarts (after SASL)
+	since         time.Time
+	id            string
+	user          string
+	resource      string
+	authed        bool
+	bound         bool
+	boundFlag     atomic.Bool // bound, readable from other goroutines
+	scram         *scramState
 
 	// outgoing queue, bounded in bytes (a room of 1000 people sends 1000 presences at once)
 	qmu     sync.Mutex

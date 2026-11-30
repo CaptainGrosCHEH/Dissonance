@@ -95,7 +95,7 @@ export function App() {
       ))}
       <Sidebar />
       <Chat />
-      {store.section === 'admin' ? null : store.threadView?.key === store.active ? <ThreadPanel /> : store.pinsView === store.active ? <PinsPanel /> : store.search ? <SearchPanel /> : <Members />}
+      {store.section === 'admin' || store.section === 'explore' ? null : store.threadView?.key === store.active ? <ThreadPanel /> : store.pinsView === store.active ? <PinsPanel /> : store.search ? <SearchPanel /> : <Members />}
       <IncomingCall />
       <Modals />
       <ContextMenu />

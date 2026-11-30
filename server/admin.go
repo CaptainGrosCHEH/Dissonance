@@ -631,6 +631,20 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 		act(fmt.Sprintf("invitation créée (%d utilisation(s))", uses))
 		ok(E("invite", nsAdmin, "token", inv.Token, "url", srv.publicURL+"/?invite="+inv.Token))
 
+	case q.Name == "server-icon" && typ == "set": // icon of the server: an uploaded picture, or "" to remove it
+		if u := q.Attr("url"); u == "" {
+			srv.setSetting("server_icon", "")
+		} else {
+			name, err := srv.importUpload(u, 512<<10)
+			if err != nil {
+				bad("bad-request", err.Error())
+				return
+			}
+			srv.setSetting("server_icon", name)
+		}
+		act("icône du serveur changée")
+		ok()
+
 	case q.Name == "lockdown" && typ == "set":
 		m, err := strconv.Atoi(q.Attr("minutes"))
 		if err != nil || m < -1 || m > 10080 {
@@ -896,6 +910,9 @@ var adminSettingDefs = []settingDef{
 	{key: "password_common", kind: "choice", choices: []string{"0", "1"}},
 	{key: "password_breached", kind: "choice", choices: []string{"0", "1"}},
 	{key: "link_previews", kind: "choice", choices: []string{"0", "1"}},
+	{key: "server_name", kind: "text"},
+	{key: "server_description", kind: "text"},
+	{key: "room_creation", kind: "choice", choices: []string{"all", "staff"}},
 	{key: "automod", kind: "choice", choices: []string{"0", "1"}},
 	{key: "automod_words", kind: "list"},
 	{key: "automod_action", kind: "choice", choices: []string{"block", "mute"}},
@@ -972,6 +989,12 @@ func (srv *Server) applyAdminSetting(key, value string) error {
 				if value != "" && value != "auto" && !langCodeRe.MatchString(value) {
 					return fmt.Errorf("%s : code de langue attendu (fr, en…) ou auto", key)
 				}
+			}
+			if key == "server_name" {
+				value = trimLen(value, 40)
+			}
+			if key == "server_description" {
+				value = trimLen(value, 200)
 			}
 			srv.setSetting(key, value)
 		}

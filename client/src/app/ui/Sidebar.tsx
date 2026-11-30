@@ -4,11 +4,13 @@ import { Avatar, Icon, showLabel } from './common';
 import { PersonAvatar, personHandlers } from './People';
 import { AdminNav } from './Admin';
 import { t, tn } from '../i18n';
+import { ExploreNav, ServerIcon } from './Explore';
 
 function Rail() {
   const unread = (kind: 'home' | 'channels') =>
     [...store.conversations.values()].filter((c) => {
       const room = c.kind === 'room' ? store.rooms.get(c.jid) : null;
+      if (room && store.isRemoteRoom(c.jid)) return false; // counted on the server's own icon
       const inHome = c.kind === 'dm' || !!room?.membersOnly;
       return c.unread > 0 && (kind === 'home' ? inHome : !inHome);
     }).length + (kind === 'home' ? store.requests.size + store.invitations.length : 0);
@@ -25,7 +27,23 @@ function Rail() {
     <nav className="rail" aria-label={t("Sections")}>
       {item('home', 'home', t("Messages privés et groupes"))}
       <div className="rail-sep" />
-      {item('channels', 'hash', t("Salons"))}
+      {store.serverIcon ? (
+        <button className={'rail-btn server' + (store.section === 'channels' ? ' active' : '')} onClick={() => store.setSection('channels')} title={t("Salons")} aria-label={t("Salons")}>
+          <img className="server-icon" src={store.serverIcon} alt="" width={48} height={48} />
+          {unread('channels') ? <span className="badge">{unread('channels')}</span> : null}
+        </button>
+      ) : item('channels', 'hash', t("Salons"))}
+      {store.remoteServers().map(([service, rooms]) => {
+        const n = rooms.filter((r) => (store.conversations.get('room:' + r.jid)?.unread ?? 0) > 0).length;
+        const name = store.serverInfo(service).name;
+        return (
+          <button key={service} className={'rail-btn server' + (store.section === 'remote' && store.remoteService === service ? ' active' : '')} data-server={service}
+            onClick={() => (store.remoteService = service, store.setSection('remote'))} title={name} aria-label={t("Serveur {name}", { name })}>
+            <ServerIcon service={service} size={48} />
+            {n ? <span className="badge">{n}</span> : null}
+          </button>
+        );
+      })}
       {item('explore', 'compass', t("Explorer les salons publics"))}
       <button className="rail-btn add" onClick={() => (store.modal = { kind: 'create' }, store.bump())} title={t("Créer ou rejoindre")} aria-label={t("Créer ou rejoindre")}>
         <Icon name="plus" size={24} />
@@ -116,6 +134,7 @@ function HomeList() {
   const dmKeys = new Set([...store.conversations.values()].filter((c) => c.kind === 'dm').map((c) => c.jid));
   const people = [...new Set([...contacts.map((c) => c.jid), ...dmKeys])]
     .filter((j) => !filter || j.includes(filter.toLowerCase()) || store.displayName(j).toLowerCase().includes(filter.toLowerCase()))
+    .filter((j) => store.active === 'dm:' + j || (store.dmShown(j) && !store.isBlocked(j)))
     .sort((a, b) => {
       const pa = store.presence(a) ? 0 : 1, pb = store.presence(b) ? 0 : 1;
       return pa - pb || store.displayName(a).localeCompare(store.displayName(b));
@@ -170,7 +189,12 @@ function HomeList() {
             const p = store.presence(j);
             const it = store.client.roster.get(j);
             const sub = it?.ask && it.subscription === 'none' ? t("demande envoyée") : p?.status || (p ? t(showLabel[p.show]) : '');
-            return <ConvItem key={j} convKey={'dm:' + j} title={store.displayName(j)} sub={sub} avatarId={j} show={p ? p.show : 'offline'} />;
+            return (
+              <div key={j} className="dm-row">
+                <ConvItem convKey={'dm:' + j} title={store.displayName(j)} sub={sub} avatarId={j} show={p ? p.show : 'offline'} />
+                <button className="conv-close" onClick={() => store.closeDm(j)} aria-label={t("Fermer la conversation avec {name}", { name: store.displayName(j) })} title={t("Fermer la conversation")}><Icon name="x" size={14} /></button>
+              </div>
+            );
           }) : <p className="empty">{t("Ajoute un contact avec le bouton +")}</p>}
         </section>
       </div>
@@ -178,7 +202,7 @@ function HomeList() {
   );
 }
 
-function Category({ id, title, onAdd, addLabel, children }: { id: string; title: string; onAdd: () => void; addLabel: string; children: any }) {
+function Category({ id, title, onAdd, addLabel, children }: { id: string; title: string; onAdd?: () => void; addLabel: string; children: any }) {
   const [open, setOpen] = useState(true);
   return (
     <section className="category" data-category={id}>
@@ -186,7 +210,7 @@ function Category({ id, title, onAdd, addLabel, children }: { id: string; title:
         <button className="cat-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className={'chevron' + (open ? ' open' : '')}>›</span>{title}
         </button>
-        <button className="icon-btn small" onClick={onAdd} aria-label={addLabel} title={addLabel}><Icon name="plus" size={16} /></button>
+        {onAdd ? <button className="icon-btn small" onClick={onAdd} aria-label={addLabel} title={addLabel}><Icon name="plus" size={16} /></button> : null}
       </h3>
       {open ? children : null}
     </section>
@@ -196,12 +220,12 @@ function Category({ id, title, onAdd, addLabel, children }: { id: string; title:
 function ChannelList() {
   const rooms = [...store.rooms.values()].filter((r) => !r.membersOnly).sort((a, b) => a.name.localeCompare(b.name));
   const all = rooms.filter((r) => !store.isRemoteRoom(r.jid));
-  const remote = rooms.filter((r) => store.isRemoteRoom(r.jid));
   // channels with a category (set by their owner) are grouped under it, text then voice
   const categories = [...new Set(all.map((r) => r.category?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b));
   const plain = all.filter((r) => !r.category?.trim());
   const text = plain.filter((r) => !r.voice), voice = plain.filter((r) => r.voice);
   const create = (voice: boolean) => (store.modal = { kind: 'channel', data: voice ? 'voice' : 'text' }, store.bump());
+  const canCreate = store.canCreateChannels;
   const textItem = (r: (typeof all)[0]) => (
     <div key={r.jid}>
       <ConvItem convKey={'room:' + r.jid} title={r.name} avatarId={r.jid} icon="hash" voice={store.roomCalls.has(r.jid)} />
@@ -213,108 +237,41 @@ function ChannelList() {
       {categories.map((cat) => {
         const list = all.filter((r) => r.category?.trim() === cat);
         return (
-          <Category key={cat} id={'cat-' + cat} title={cat} onAdd={() => create(false)} addLabel={t("Nouveau salon")}>
+          <Category key={cat} id={'cat-' + cat} title={cat} onAdd={canCreate ? () => create(false) : undefined} addLabel={t("Nouveau salon")}>
             {list.filter((r) => !r.voice).map(textItem)}
             {list.filter((r) => r.voice).map((r) => <VoiceChannel key={r.jid} jid={r.jid} name={r.name} />)}
           </Category>
         );
       })}
-      <Category id="text" title={t("Salons textuels")} onAdd={() => create(false)} addLabel={t("Nouveau salon textuel")}>
+      <Category id="text" title={t("Salons textuels")} onAdd={canCreate ? () => create(false) : undefined} addLabel={t("Nouveau salon textuel")}>
         {text.length ? text.map(textItem) : <p className="empty">{categories.length ? t("Aucun autre salon.") : t("Crée un salon ou explore ceux du serveur.")}</p>}
       </Category>
-      <Category id="voice" title={t("Salons vocaux")} onAdd={() => create(true)} addLabel={t("Nouveau salon vocal")}>
-        {voice.length ? voice.map((r) => <VoiceChannel key={r.jid} jid={r.jid} name={r.name} />) : <p className="empty">{t("Aucun salon vocal. Crée-en un avec +.")}</p>}
+      <Category id="voice" title={t("Salons vocaux")} onAdd={canCreate ? () => create(true) : undefined} addLabel={t("Nouveau salon vocal")}>
+        {voice.length ? voice.map((r) => <VoiceChannel key={r.jid} jid={r.jid} name={r.name} />) : <p className="empty">{canCreate ? t("Aucun salon vocal. Crée-en un avec +.") : t("Aucun salon vocal.")}</p>}
       </Category>
-      {remote.length ? (
-        <Category id="remote" title={t("Autres serveurs")} onAdd={() => store.setSection('explore')} addLabel={t("Rejoindre un salon d’un autre serveur")}>
-          {remote.map((r) => (
-            <div key={r.jid} title={r.jid}>
-              <ConvItem convKey={'room:' + r.jid} title={r.name || localPart(r.jid)} sub={r.jid.split('@')[1]} avatarId={r.jid} icon="compass" />
-            </div>
-          ))}
-        </Category>
-      ) : null}
     </div>
   );
 }
 
-function RemoteExplore() {
-  const [domain, setDomain] = useState('');
-  const [res, setRes] = useState<{ service: string; rooms: { jid: string; name: string }[] } | null>(null);
-  const [state, setState] = useState<'' | 'loading' | string>('');
-  const search = async (e: Event) => {
-    e.preventDefault();
-    if (!domain.trim()) return;
-    setState('loading');
-    setRes(null);
-    try {
-      setRes(await store.exploreServer(domain));
-      setState('');
-    } catch (err: any) {
-      setState(err?.condition === 'remote-server-not-found' || err?.condition === 'remote-server-timeout'
-        ? t("Serveur injoignable (fédération désactivée ici ou là-bas ?)") : t("Impossible : ") + (err?.condition ?? err?.message ?? err));
-    }
-  };
-  return (
-    <section>
-      <h3>{t("Autres serveurs XMPP")}</h3>
-      <form className="remote-explore" onSubmit={search}>
-        <input name="server" value={domain} onInput={(e: any) => setDomain(e.target.value)} placeholder={t("jabber.fr, conversations.im…")} aria-label={t("Adresse d’un autre serveur")} />
-        <button className="small-btn" disabled={state === 'loading'}>{state === 'loading' ? '…' : t("Voir")}</button>
-      </form>
-      {state && state !== 'loading' ? <p className="error small">{state}</p> : null}
-      {res ? (
-        <>
-          <p className="muted small">{tn("{n} salon sur {service}", "{n} salons sur {service}", { n: res.rooms.length, service: res.service })}</p>
-          {res.rooms.map((r) => {
-            const joined = store.rooms.get(r.jid)?.joined;
-            return (
-              <div key={r.jid} className="explore-item" data-remote-room={r.jid}>
-                <span className="conv-icon"><Icon name="hash" size={18} /></span>
-                <span className="conv-text"><span className="conv-title">{r.name || localPart(r.jid)}</span><span className="conv-sub">{r.jid}</span></span>
-                <button className="small-btn" onClick={async () => {
-                  try {
-                    if (!joined) await store.joinRoom(r.jid, r.name);
-                    store.section = 'channels';
-                    store.open('room:' + r.jid);
-                  } catch (e: any) {
-                    store.toast(t("Impossible de rejoindre : ") + (e?.condition ?? e?.message));
-                  }
-                }}>{joined ? t("Ouvrir") : t("Rejoindre")}</button>
-              </div>
-            );
-          })}
-        </>
-      ) : null}
-    </section>
-  );
-}
-
-function ExploreList() {
+/** Rooms joined on another server (one icon per server in the rail). */
+function RemoteServerList() {
+  const service = store.remoteService;
+  const rooms = (store.remoteServers().find(([s]) => s === service)?.[1] ?? []).sort((a, b) => a.name.localeCompare(b.name));
+  const info = store.serverInfo(service);
   return (
     <div className="side-scroll">
-      <RemoteExplore />
-      <section>
-        <h3>{t("Salons publics")}</h3>
-        {store.publicRooms.length ? store.publicRooms.map((r) => {
-          const joined = store.rooms.get(r.jid)?.joined;
-          return (
-            <div key={r.jid} className="explore-item">
-              <span className="conv-icon"><Icon name="hash" size={18} /></span>
-              <span className="conv-text"><span className="conv-title">{r.name || localPart(r.jid)}</span></span>
-              <button className="small-btn" onClick={async () => {
-                try {
-                  if (!joined) await store.joinRoom(r.jid, r.name);
-                  store.section = 'channels';
-                  store.open('room:' + r.jid);
-                } catch (e: any) {
-                  store.toast(t("Impossible de rejoindre : ") + (e?.condition ?? e?.message));
-                }
-              }}>{joined ? t("Ouvrir") : t("Rejoindre")}</button>
-            </div>
-          );
-        }) : <p className="empty">{t("Aucun salon public pour l’instant.")}</p>}
-      </section>
+      <div className="server-card">
+        <ServerIcon service={service} size={40} />
+        <span className="conv-text"><span className="conv-title">{info.name}</span><span className="conv-sub">{service}</span></span>
+      </div>
+      <Category id="remote-rooms" title={t("Salons rejoints")} onAdd={() => store.showExplore(service)} addLabel={t("Explorer les salons de ce serveur")}>
+        {rooms.length ? rooms.map((r) => (
+          <div key={r.jid} title={r.jid}>
+            <ConvItem convKey={'room:' + r.jid} title={r.name || localPart(r.jid)} avatarId={r.jid} icon={r.voice ? 'speaker' : 'hash'} />
+          </div>
+        )) : <p className="empty">{t("Aucun salon.")}</p>}
+      </Category>
+      <button className="conv-item" onClick={() => store.showExplore(service)}><span className="conv-icon"><Icon name="compass" size={20} /></span><span className="conv-text"><span className="conv-title">{t("Explorer ce serveur")}</span></span></button>
     </div>
   );
 }
@@ -364,13 +321,13 @@ function UserPanel() {
 }
 
 export function Sidebar() {
-  const titles = { home: t("Messages privés"), channels: t("Salons"), explore: t("Explorer"), admin: t("Administration") };
+  const titles = { home: t("Messages privés"), channels: store.serverName || t("Salons"), explore: t("Explorer"), admin: t("Administration"), remote: t("Autre serveur") };
   return (
     <>
       <Rail />
       <aside className="sidebar">
         <header className="side-head">{titles[store.section]}</header>
-        {store.section === 'home' ? <HomeList /> : store.section === 'channels' ? <ChannelList /> : store.section === 'admin' ? <AdminNav /> : <ExploreList />}
+        {store.section === 'home' ? <HomeList /> : store.section === 'channels' ? <ChannelList /> : store.section === 'admin' ? <AdminNav /> : store.section === 'remote' ? <RemoteServerList /> : <ExploreNav />}
         <VoicePanel />
         <UserPanel />
       </aside>

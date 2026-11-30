@@ -23,10 +23,11 @@ async function openApp(env, user) {
   return page;
 }
 const box = (p) => p.getByRole('textbox', { name: 'Message' });
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 before(async () => {
   process.env.XMPP_DEBUG_S2S = process.env.DEBUG_FED ?? '';
-  A = await startEnv({ args: ['-federation', '-federation-listen', `127.0.0.1:${PA}`, '-federation-insecure', '-federation-hosts', `b.localhost=127.0.0.1:${PB}`] });
+  A = await startEnv({ env: { DISSONANCE_TEST_LOCAL_FETCH: '1' }, args: ['-federation', '-federation-listen', `127.0.0.1:${PA}`, '-federation-insecure', '-federation-hosts', `b.localhost=127.0.0.1:${PB}`] });
   B = await startEnv({ args: ['-domain', 'b.localhost', '-federation', '-federation-listen', `127.0.0.1:${PB}`, '-federation-insecure', '-federation-hosts', `localhost=127.0.0.1:${PA}`] });
   alice = await openApp(A, 'alice');
   bob = await openApp(B, 'bob');
@@ -70,19 +71,38 @@ test('messages privés entre les deux serveurs, chiffrés de bout en bout (OMEMO
 });
 
 test('salon d’un autre serveur : découverte, participation, messages dans les deux sens', async () => {
+  // B has a name and an icon, shared with the other Dissonance servers
+  await bob.evaluate(() => window.xmppChatStore.admin.saveSettings({ extra: { server_name: 'Le serveur B', server_description: 'Chez Bob' } }));
+  await bob.getByRole('button', { name: 'Administration du serveur' }).click();
+  await bob.locator('.side-scroll').getByRole('button', { name: 'Paramètres généraux', exact: true }).click();
+  await bob.locator('input[name=server-icon]').setInputFiles({ name: 'icone.png', mimeType: 'image/png', buffer: PNG });
+  await bob.waitForFunction(() => window.xmppChatStore.serverIcon !== '');
+  await bob.locator('.rail img.server-icon').waitFor();
   const room = await bob.evaluate(() => window.xmppChatStore.createChannel('Salon de B', 'hébergé sur b.localhost'));
   assert.match(room, /@conference\.b\.localhost$/);
   await alice.getByRole('button', { name: 'Explorer les salons publics' }).click();
   await alice.fill('input[name=server]', 'b.localhost');
   await alice.getByRole('button', { name: 'Voir', exact: true }).click();
-  const item = alice.locator(`[data-remote-room="${room}"]`);
+  // the directory of B in the main area: its name, description and icon (through A's relay), the room with its description
+  await alice.locator('.explore-hero h1', { hasText: 'Le serveur B' }).waitFor({ timeout: 15000 });
+  await alice.locator('.explore-hero', { hasText: 'Chez Bob' }).waitFor();
+  await alice.locator('.room-card', { hasText: 'hébergé sur b.localhost' }).waitFor({ timeout: 15000 });
+  const icon = await alice.locator('.explore-hero img.server-icon').getAttribute('src');
+  assert.ok(icon.startsWith(A.base + '/preview/img?'), icon);
+  await shot(alice, 'federation-1-explorer');
+  const item = alice.locator(`.room-card[data-room="${room}"]`);
   await item.waitFor({ timeout: 15000 });
   await item.getByRole('button', { name: 'Rejoindre' }).click();
   await alice.locator('.chat-title', { hasText: 'Salon de B' }).waitFor({ timeout: 15000 }).catch(async (e) => {
     console.log('DEBUG', await alice.evaluate(() => [document.querySelector('.toasts')?.innerText, window.xmppChatStore.active, JSON.stringify([...window.xmppChatStore.rooms.values()].map((r) => [r.jid, r.joined, r.name]))]), process.env.DEBUG_FED ? A.serverLog() + '\n=====B=====\n' + B.serverLog() : '');
     throw e;
   });
-  await alice.locator('[data-category=remote]').getByText('Salon de B').waitFor();
+  // the other server gets its own icon in the rail, with its rooms
+  const srvBtn = alice.locator('.rail [data-server="conference.b.localhost"]');
+  await srvBtn.waitFor();
+  await alice.waitForFunction(() => document.querySelector('.rail [data-server="conference.b.localhost"]')?.getAttribute('title') === 'Le serveur B');
+  await srvBtn.locator('img.server-icon').waitFor();
+  await alice.locator('.sidebar .conv-item', { hasText: 'Salon de B' }).waitFor();
   await box(alice).fill('Je viens de localhost');
   await box(alice).press('Enter');
   await bob.getByRole('button', { name: 'Salons', exact: true }).click();

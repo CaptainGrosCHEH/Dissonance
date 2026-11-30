@@ -7,6 +7,8 @@ import { threadOf } from './extras';
 import { type MessageMeta, RETRACT_FALLBACK, cutRanges, parseMeta, retractNodes } from './edits';
 import { type ArchiveFilter, NS, type XNode, child, childNS, childText, childrenOf, mamQueryForm, x } from './xml';
 
+const BLOCKING_NS = 'urn:xmpp:blocking';
+
 const OMEMO_NS = 'eu.siacs.conversations.axolotl';
 const OMEMO2_NS = 'urn:xmpp:omemo:2';
 
@@ -76,11 +78,14 @@ type ClientEvents = {
   receipt: { id: string; from: string };
   displayed: { peer: string; id: string; mine: boolean };
   chatState: { from: string; state: ChatState };
+  blocklist: string[];
 };
 
 export class XmppClient extends Emitter<ClientEvents> {
   conn = new Connection();
   roster = new Map<string, RosterItem>();
+  /** blocked addresses or domains (XEP-0191) */
+  blocked = new Set<string>();
   presences = new Map<string, Map<string, ResourcePresence>>();
   pendingRequests = new Set<string>();
   ownPresence: ResourcePresence = { show: 'available', status: '', priority: 0 };
@@ -110,6 +115,7 @@ export class XmppClient extends Emitter<ClientEvents> {
   async connect(opts: ConnectOptions & { presence?: Partial<ResourcePresence> }) {
     await this.conn.connect(opts);
     await this.fetchRoster();
+    await this.fetchBlocklist().catch(() => {});
     try {
       await this.conn.iq('set', undefined, x('enable', { xmlns: NS.carbons }));
     } catch {
@@ -139,6 +145,25 @@ export class XmppClient extends Emitter<ClientEvents> {
     };
   }
 
+  async fetchBlocklist() {
+    const res = await this.conn.iq('get', undefined, x('blocklist', { xmlns: BLOCKING_NS }));
+    this.blocked = new Set(childrenOf(child(res, 'blocklist', BLOCKING_NS), 'item').map((i) => i.getAttribute('jid') ?? '').filter(Boolean));
+    this.emit('blocklist', [...this.blocked]);
+  }
+
+  /** Block (or unblock) an address: no more messages, calls or presence from it. */
+  async setBlocked(jid: string, on: boolean) {
+    await this.conn.iq('set', undefined, x(on ? 'block' : 'unblock', { xmlns: BLOCKING_NS }, x('item', { jid })));
+    if (on) this.blocked.add(jid);
+    else this.blocked.delete(jid);
+    this.emit('blocklist', [...this.blocked]);
+  }
+
+  isBlocked(jid: string) {
+    const bare = bareJid(jid);
+    return this.blocked.has(bare) || this.blocked.has(bare.split('@').pop() ?? '');
+  }
+
   async fetchRoster() {
     const res = await this.conn.iq('get', undefined, x('query', { xmlns: NS.roster }));
     this.roster.clear();
@@ -165,6 +190,18 @@ export class XmppClient extends Emitter<ClientEvents> {
           this.emit('rosterItem', item);
         }
       }
+      this.conn.send(x('iq', { type: 'result', id: iq.getAttribute('id') ?? '' }));
+      return true;
+    }
+    const blk = child(iq, 'block', BLOCKING_NS) ?? child(iq, 'unblock', BLOCKING_NS);
+    if (blk && iq.getAttribute('type') === 'set') {
+      const from = iq.getAttribute('from');
+      if (from && bareJid(from) !== this.bare) return false;
+      const items = childrenOf(blk, 'item').map((i) => i.getAttribute('jid') ?? '').filter(Boolean);
+      if (blk.localName === 'block') items.forEach((j) => this.blocked.add(j));
+      else if (items.length) items.forEach((j) => this.blocked.delete(j));
+      else this.blocked.clear();
+      this.emit('blocklist', [...this.blocked]);
       this.conn.send(x('iq', { type: 'result', id: iq.getAttribute('id') ?? '' }));
       return true;
     }

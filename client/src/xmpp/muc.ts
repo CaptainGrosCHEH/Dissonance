@@ -447,6 +447,8 @@ export class MucManager extends Emitter<MucEvents> {
       category: form['x-xmppchat#roomconfig_category'] ?? '',
       voiceSpeak: form['x-xmppchat#roomconfig_voicespeak'] || 'all',
       slowMode: parseInt(form['x-xmppchat#roomconfig_slowmode'] ?? '0', 10) || 0,
+      lang: form['muc#roominfo_lang'] ?? '',
+      password: features.has('muc_passwordprotected'),
     };
   }
 

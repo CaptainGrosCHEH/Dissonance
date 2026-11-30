@@ -214,6 +214,22 @@ func (srv *Server) handleStanza(s *Session, el *Elem) {
 	if to := el.Attr("to"); to != "" {
 		j := ParseJID(to)
 		el.SetAttr("to", j.String())
+		// blocking (XEP-0191), between people (not rooms or services)
+		if j.Local != "" && j.Domain != srv.mucDomain && j.Bare() != s.bare() {
+			typ := el.Attr("type")
+			if blocks(srv.store.Users[s.user], j) {
+				if (el.Name == "message" && typ != "error") || (el.Name == "iq" && (typ == "get" || typ == "set")) {
+					s.SendElem(blockedError(el))
+				}
+				return
+			}
+			if j.Domain == srv.domain && blocks(srv.store.Users[j.Local], ParseJID(s.full())) {
+				if (el.Name == "message" && typ != "error" && typ != "groupchat") || (el.Name == "iq" && (typ == "get" || typ == "set")) {
+					s.SendElem(stanzaError(el, "cancel", "service-unavailable"))
+				}
+				return
+			}
+		}
 		if !srv.isLocalDomain(j.Domain) && j.Domain != "" {
 			srv.routeRemote(s, el, j)
 			return
@@ -325,6 +341,7 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 			if len(srv.perms(s.user)) > 0 {
 				res.Add(E("feature", nsDiscoI, "var", nsAdmin)) // administrator, or a server role
 			}
+			res.Add(srv.serverInfoForm())
 		}
 		s.SendElem(iqResult(el, from).Add(res))
 	case q.NS == nsDiscoT && typ == "get":
@@ -356,6 +373,8 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 		srv.handleReport(s, el, q)
 	case q.NS == nsAdmin && to.Local == "":
 		srv.handleAdminIQ(s, el, q)
+	case q.NS == nsBlocking:
+		srv.handleBlockingIQ(s, el, q)
 	case q.NS == nsBot && to.Local == "":
 		srv.handleBotIQ(s, el, q)
 	case q.NS == nsPreview && q.Name == "preview" && typ == "get" && to.Local == "":
@@ -717,6 +736,9 @@ func (srv *Server) contactsWithSub(user *User, subs ...string) []string {
 func (srv *Server) broadcastPresence(s *Session, pres *Elem) {
 	user := srv.store.Users[s.user]
 	for _, jid := range srv.contactsWithSub(user, "from", "both") {
+		if srv.blockedBetween(ParseJID(s.bare()), ParseJID(jid)) {
+			continue
+		}
 		if d := ParseJID(jid).Domain; d != srv.domain {
 			if srv.s2s != nil {
 				p := pres.Copy()
@@ -741,6 +763,9 @@ func (srv *Server) broadcastPresence(s *Session, pres *Elem) {
 }
 
 func (srv *Server) sendPresencesOf(bare string, to *Session) {
+	if srv.blockedBetween(ParseJID(bare), ParseJID(to.bare())) {
+		return
+	}
 	for _, r := range srv.availableResources(bare) {
 		if r == to || r.presence == nil {
 			continue
@@ -813,7 +838,7 @@ func (srv *Server) handlePresence(s *Session, el *Elem) {
 	user := srv.store.Users[s.user]
 	for _, jid := range srv.contactsWithSub(user, "to", "both") {
 		if ParseJID(jid).Domain != srv.domain {
-			if srv.s2s != nil { // contacts on other servers: ask their server
+			if srv.s2s != nil && !blocks(user, ParseJID(jid)) { // contacts on other servers: ask their server
 				srv.s2s.route(E("presence", nsClient, "type", "probe", "from", s.bare(), "to", jid))
 			}
 			continue

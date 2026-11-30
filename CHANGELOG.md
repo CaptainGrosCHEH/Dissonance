@@ -43,7 +43,30 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les
   avec nouvel essai. Paquets : installateur et portable Windows (construits sur Windows ou par
   GitHub Actions), .zip Windows, AppImage, .deb et .tar.gz Linux.
 
+**Ajouté (suite)**
+- **Explorer dans la partie centrale** : les salons d'un serveur (celui-ci ou un autre) en cartes,
+  avec description, nombre de personnes présentes, vocal, langue, mot de passe ; recherche par
+  nom ou description, tri par fréquentation ou par nom, affichage par pages. Les serveurs déjà
+  explorés restent dans la colonne de gauche.
+- **Un onglet par serveur** dans la barre de gauche : les salons rejoints sur d'autres serveurs
+  sont rangés sous l'icône de leur serveur, avec les non-lus.
+- **Identité du serveur** (Administration → Paramètres généraux) : nom, description et icône.
+  L'icône remplace le « # » de la barre ; elle est partagée avec les autres serveurs Dissonance
+  (formulaire XEP-0128 dans disco#info) et affichée chez eux par leur relais d'images.
+- **Création des salons publics réservée** (option) aux administrateurs et aux modérateurs (rôles
+  ayant le droit « Salons et groupes » ou « Signalements ») ; tout le monde garde les groupes privés.
+
+- **Fermer une conversation privée** (croix au survol, ou clic droit → « Fermer la conversation ») :
+  elle disparaît de la liste, ses messages sont gardés, et elle revient au prochain message.
+- **Bloquer quelqu'un** (clic droit → « Bloquer », XEP-0191) : le serveur ne transmet plus ses
+  messages, appels, demandes d'ami ni sa présence (ici ou depuis un autre serveur), et ne lui montre
+  plus si vous êtes en ligne ; dans les salons, ses messages sont repliés (« Afficher » pour les
+  voir). Liste dans Amis → Bloqués ; elle suit le compte sur tous les appareils et fonctionne avec
+  les applications XMPP compatibles (Conversations, Gajim, Dino…).
+
 **Corrigé**
+- Panneau du compte en bas à gauche : un long nom faisait sortir les boutons de la colonne ;
+  couleurs restantes alignées sur le thème.
 - Les pages plus hautes que l'écran (Administration → Sécurité, Modération automatique…) ne
   défilaient pas : le bas de la page était inaccessible.
 

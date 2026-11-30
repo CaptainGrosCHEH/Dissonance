@@ -267,6 +267,10 @@ export class AdminClient {
     const el = await this.call('set', 'announce', {}, x('text', {}, text));
     return parseInt(childText(el, 'sent') ?? '0', 10);
   }
+  /** icon of the server: link of an uploaded picture, or '' to remove it */
+  setServerIcon(url: string) {
+    return this.call('set', 'server-icon', { url });
+  }
   /** anti-raid: suspend sign-ups for some minutes (-1 = until lifted, 0 = reopen) */
   lockdown(minutes: number) {
     return this.call('set', 'lockdown', { minutes });

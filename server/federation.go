@@ -851,7 +851,7 @@ func (srv *Server) routeInbound(el *Elem) {
 				reply(iqResult(el, srv.domain))
 			case q != nil && q.NS == nsDiscoI && typ == "get":
 				reply(iqResult(el, srv.domain).Add(E("query", nsDiscoI).Add(
-					E("identity", nsDiscoI, "category", "server", "type", "im"), E("feature", nsDiscoI, "var", nsDiscoI), E("feature", nsDiscoI, "var", nsDiscoT))))
+					E("identity", nsDiscoI, "category", "server", "type", "im"), E("feature", nsDiscoI, "var", nsDiscoI), E("feature", nsDiscoI, "var", nsDiscoT), srv.serverInfoForm())))
 			case q != nil && q.NS == nsDiscoT && typ == "get":
 				reply(iqResult(el, srv.domain).Add(E("query", nsDiscoT).Add(E("item", nsDiscoT, "jid", srv.mucDomain, "name", "Salons et groupes"))))
 			default:
@@ -867,6 +867,12 @@ func (srv *Server) routeInbound(el *Elem) {
 		return
 	}
 	bare := to.Bare()
+	if blocks(user, from) { // blocked by this account (XEP-0191)
+		if (el.Name == "iq" && (typ == "get" || typ == "set")) || (el.Name == "message" && typ != "error" && typ != "groupchat") {
+			reply(stanzaError(el, "cancel", "service-unavailable"))
+		}
+		return
+	}
 	switch el.Name {
 	case "iq":
 		if to.Resource != "" {

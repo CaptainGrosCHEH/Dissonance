@@ -117,7 +117,7 @@ test('salon : création, découverte par un autre, discussion, membres', async (
   await bob.getByText('Général').waitFor();
   await shot(bob, '08-explorer');
   // public channels are joined automatically: the directory just opens it
-  await bob.locator('.explore-item', { hasText: 'Général' }).getByRole('button', { name: /^(Rejoindre|Ouvrir)$/ }).click();
+  await bob.locator('.room-card', { hasText: 'Général' }).getByRole('button', { name: /^(Rejoindre|Ouvrir)$/ }).click();
   await bob.locator('.chat-title', { hasText: 'Général' }).waitFor();
   const box = bob.getByRole('textbox', { name: 'Message' });
   await box.fill('Bonjour tout le monde 👋');
@@ -253,7 +253,7 @@ test('clic droit sur une personne : menu, message privé, ajout en ami, profil, 
   await carol.getByRole('button', { name: 'Créer mon compte' }).click();
   await carol.waitForSelector('.app');
   await carol.getByRole('button', { name: 'Explorer les salons publics' }).click();
-  await carol.locator('.explore-item', { hasText: 'Général' }).getByRole('button', { name: /^(Rejoindre|Ouvrir)$/ }).click();
+  await carol.locator('.room-card', { hasText: 'Général' }).getByRole('button', { name: /^(Rejoindre|Ouvrir)$/ }).click();
   const box = carol.getByRole('textbox', { name: 'Message' });
   await box.fill('Coucou, je suis nouvelle');
   await box.press('Enter');

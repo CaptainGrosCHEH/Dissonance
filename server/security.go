@@ -69,6 +69,8 @@ type UserSecurity struct {
 	VerifySent string `json:"verifySent,omitempty"` // creation of the account (RFC 3339)
 	// creation of the account (RFC 3339; empty for accounts made before 1.13)
 	Created string `json:"created,omitempty"`
+	// blocked addresses or domains (XEP-0191, blocking.go)
+	Blocked []string `json:"blocked,omitempty"`
 }
 
 type TrustedDevice struct {

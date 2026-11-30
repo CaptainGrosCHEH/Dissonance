@@ -78,7 +78,7 @@ test('salon hébergé par Prosody : rejoindre depuis notre serveur, discuter à 
   await bob.getByRole('button', { name: 'Explorer les salons publics' }).click();
   await bob.fill('input[name=server]', 'prosody.localhost');
   await bob.getByRole('button', { name: 'Voir', exact: true }).click();
-  const item = bob.locator(`[data-remote-room="${room}"]`);
+  const item = bob.locator(`.room-card[data-room="${room}"]`);
   await item.waitFor({ timeout: 20000 });
   await item.getByRole('button', { name: 'Rejoindre' }).click();
   await bob.locator('.chat-title').waitFor();

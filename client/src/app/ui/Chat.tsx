@@ -11,6 +11,7 @@ import { pttKeyLabel } from './VoiceSettings';
 import { GifPicker, StickerPicker } from './Pictures';
 import { locale, t, tn } from '../i18n';
 import { LinkPreview, previewableLink } from './LinkPreview';
+import { ExploreView } from './Explore';
 
 const decryptedUrls = new Map<string, Promise<string>>();
 
@@ -154,6 +155,8 @@ function MessageList({ c, thread }: { c: Conversation; thread?: string }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
   const prevHeight = useRef(0);
+  // rooms: messages of blocked people are folded (one click shows them)
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const prevFirst = useRef<string | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -198,6 +201,16 @@ function MessageList({ c, thread }: { c: Conversation; thread?: string }) {
     if (newDay) rows.push(<div key={'d' + m.key} className="day-sep"><span>{m.stamp.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div>);
     const grouped = !!prev && !newDay && prev.authorJid === m.authorJid && prev.author === m.author && m.stamp.getTime() - prev.stamp.getTime() < 5 * 60000;
     const onlyLink = m.attachment && m.body.trim() === m.attachment.url.trim();
+    if (room && m.authorJid && !m.outgoing && store.isBlocked(m.authorJid) && !revealed.has(m.key)) {
+      rows.push(
+        <div key={m.key} className="msg blocked-msg" data-key={m.key}>
+          <Icon name="ban" size={14} />{" "}{t("Message d’une personne bloquée")}{" "}
+          <button className="link" onClick={() => setRevealed(new Set([...revealed, m.key]))}>{t("Afficher")}</button>
+        </div>,
+      );
+      prev = null;
+      continue;
+    }
     rows.push(
       <div key={m.key} className={'msg' + (grouped ? ' grouped' : '') + (m.pending ? ' pending' : '') + (m.failed ? ' failed' : '') + (store.flash === m.key ? ' flash' : '') + (m.mention ? ' mention' : '') + (store.editing?.msg === m ? ' editing' : '')} data-key={m.key} data-id={m.id} data-encrypted={m.encrypted ? '1' : undefined}>
         {grouped ? <span className="msg-time-side">{m.stamp.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</span>
@@ -719,6 +732,7 @@ function VoiceChannelView({ c, title }: { c: Conversation; title: string }) {
 
 export function Chat() {
   if (store.section === 'admin' && store.isAdmin) return <AdminView />;
+  if (store.section === 'explore') return <ExploreView />;
   const key = store.active;
   if (!key && store.section === 'home') return <FriendsView />;
   if (!key) {
@@ -730,7 +744,7 @@ export function Chat() {
           <p className="muted">{t("Choisis une conversation, ajoute un contact ou rejoins un salon.")}</p>
           <div className="welcome-actions">
             <button className="primary" onClick={() => (store.modal = { kind: 'contact' }, store.bump())}>{t("Ajouter un contact")}</button>
-            <button className="secondary" onClick={() => store.setSection('explore')}>{t("Explorer les salons")}</button>
+            <button className="secondary" onClick={() => store.showExplore()}>{t("Explorer les salons")}</button>
           </div>
         </div>
       </main>
@@ -774,8 +788,8 @@ export function Chat() {
             </>
           ) : (
             <>
-              <button className="icon-btn" disabled={!!store.call} onClick={() => void store.startCall(c.jid, false)} title={t("Appel vocal")} aria-label={t("Appel vocal")}><Icon name="phone" /></button>
-              <button className="icon-btn" disabled={!!store.call} onClick={() => void store.startCall(c.jid, true)} title={t("Appel vidéo")} aria-label={t("Appel vidéo")}><Icon name="video" /></button>
+              <button className="icon-btn" disabled={!!store.call || store.isBlocked(c.jid)} onClick={() => void store.startCall(c.jid, false)} title={t("Appel vocal")} aria-label={t("Appel vocal")}><Icon name="phone" /></button>
+              <button className="icon-btn" disabled={!!store.call || store.isBlocked(c.jid)} onClick={() => void store.startCall(c.jid, true)} title={t("Appel vidéo")} aria-label={t("Appel vidéo")}><Icon name="video" /></button>
             </>
           )}
         </div>
@@ -784,11 +798,16 @@ export function Chat() {
       {isRoom ? <VoiceGrid room={c.jid} /> : null}
       <MessageList c={c} />
       <TypingLine c={c} />
-      <Composer c={c} placeholder={(() => {
+      {!isRoom && store.isBlocked(c.jid) ? (
+        <div className="blocked-bar" role="status">
+          <Icon name="ban" size={16} />{" "}{t("Vous avez bloqué {name} : vous ne recevez plus ses messages ni ses appels.", { name: title })}
+          <button className="small-btn ghost" onClick={() => void store.setBlocked(c.jid, false)}>{t("Débloquer")}</button>
+        </div>
+      ) : <Composer c={c} placeholder={(() => {
         const where = isRoom ? (room?.membersOnly ? '' : '#') + title : '@' + title;
         if (isRoom) return encOn ? t("Envoyer un message chiffré dans {where}", { where }) : t("Envoyer un message dans {where}", { where });
         return encOn ? t("Envoyer un message chiffré à {where}", { where }) : t("Envoyer un message à {where}", { where });
-      })()} />
+      })()} />}
     </main>
   );
 }

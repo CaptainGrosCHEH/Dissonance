@@ -138,6 +138,19 @@ jamais lues) :
   30 minutes (les invitations fonctionnent toujours). Boutons « Suspendre 1 heure », « jusqu'à
   nouvel ordre », « Rouvrir les inscriptions ».
 
+## Identité du serveur et création des salons
+
+Administration → Paramètres généraux → **Identité du serveur** : nom (40 caractères), description
+et icône (recadrée en 256 × 256). Elles s'affichent dans la barre de gauche, dans Explorer, et sur
+les **autres serveurs Dissonance** : leurs utilisateurs voient ce nom et cette icône à côté de vos
+salons (champ `FORM_TYPE = urn:xmppchat:server-info:0` du disco#info du domaine et du service de
+salons ; l'image passe par le relais de leur propre serveur). Les autres logiciels XMPP affichent
+les initiales du domaine.
+
+« **Qui peut créer des salons publics ?** » : tout le monde, ou les administrateurs et les
+modérateurs seulement (rôles ayant le droit « Salons et groupes » ou « Signalements »). Les
+groupes privés restent ouverts à tous. Le serveur l'applique aussi aux applications XMPP.
+
 ## Salons de conférence
 
 Dans un salon vocal, Paramètres du salon → « Qui peut parler » → *conférence*. Seuls les

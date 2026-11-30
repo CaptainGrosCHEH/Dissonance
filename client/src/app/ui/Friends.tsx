@@ -5,11 +5,11 @@ import { Icon, showLabel } from './common';
 import { PersonAvatar, personHandlers } from './People';
 import { t } from '../i18n';
 
-type Tab = 'online' | 'all' | 'pending' | 'add';
+type Tab = 'online' | 'all' | 'pending' | 'blocked' | 'add';
 
 function friends() {
   return [...store.client.roster.values()]
-    .filter((c) => c.subscription === 'both' || c.subscription === 'to' || c.subscription === 'from')
+    .filter((c) => (c.subscription === 'both' || c.subscription === 'to' || c.subscription === 'from') && !store.isBlocked(c.jid))
     .map((c) => c.jid)
     .sort((a, b) => store.displayName(a).localeCompare(store.displayName(b)));
 }
@@ -84,11 +84,22 @@ export function FriendsView() {
           {tabBtn('online', t("En ligne"))}
           {tabBtn('all', t("Tous"))}
           {tabBtn('pending', t("En attente"), pendingCount ? <span className="badge">{pendingCount}</span> : null)}
+          {store.client.blocked.size ? tabBtn('blocked', t("Bloqués")) : null}
           {tabBtn('add', t("Ajouter un ami"))}
         </nav>
       </header>
       <div className="friends-body">
-        {tab === 'add' ? <AddFriend /> : tab === 'pending' ? (
+        {tab === 'blocked' ? (
+          <>
+            <h3 className="friends-count">{t("Bloqués — {0}", { 0: store.client.blocked.size })}</h3>
+            {[...store.client.blocked].sort().map((j) => (
+              <Row key={j} jid={j} sub={j.includes('@') ? t("Bloqué") : t("Serveur entier bloqué")}>
+                {act('ban', t("Débloquer {0}", { 0: j }), () => void store.setBlocked(j, false))}
+              </Row>
+            ))}
+            {!store.client.blocked.size ? <p className="empty-big">{t("Personne n’est bloqué.")}</p> : null}
+          </>
+        ) : tab === 'add' ? <AddFriend /> : tab === 'pending' ? (
           <>
             <h3 className="friends-count">{t("En attente — {0}", { 0: incoming.length + sent.length + store.invitations.length })}</h3>
             {incoming.map((j) => (

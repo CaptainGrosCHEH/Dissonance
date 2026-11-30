@@ -288,7 +288,7 @@ func (srv *Server) mucServiceIQ(s *Session, el *Elem) {
 		s.SendElem(res.Add(E("query", nsDiscoI).Add(
 			E("identity", nsDiscoI, "category", "conference", "type", "text", "name", "Salons et groupes"),
 			E("feature", nsDiscoI, "var", nsMUC), E("feature", nsDiscoI, "var", nsDiscoI),
-			E("feature", nsDiscoI, "var", nsDiscoT), E("feature", nsDiscoI, "var", nsMAM))))
+			E("feature", nsDiscoI, "var", nsDiscoT), E("feature", nsDiscoI, "var", nsMAM), srv.serverInfoForm())))
 	case nsDiscoT:
 		items := E("query", nsDiscoT)
 		names := make([]string, 0)
@@ -402,6 +402,9 @@ func (srv *Server) mucPresence(s *Session, el *Elem, to JID, room *Room) {
 		}
 		room = &Room{Name: to.Local, Config: RoomConfig{Name: to.Local, Public: true, AllowInvites: true, ChangeSubject: true},
 			Affiliations: map[string]string{s.bare(): "owner"}}
+		if !srv.mayCreateChannel(s.bare()) { // only the staff creates public rooms: this one starts as a private group
+			room.Config.Public, room.Config.MembersOnly = false, true
+		}
 		room.init()
 		srv.store.Rooms[to.Local] = room
 		created = true
@@ -848,6 +851,13 @@ func (srv *Server) mucIQ(s *Session, el *Elem, to JID, room *Room) {
 		}
 		if x := q.Child("x", nsData); x != nil && x.Attr("type") == "submit" {
 			wasPublic := room.Config.Public && !room.Config.MembersOnly
+			if !wasPublic && formMakesChannel(room.Config, x) && !srv.mayCreateChannel(s.bare()) {
+				if len(room.History) == 0 && len(room.occupants) <= 1 { // just created for this: nothing left behind
+					srv.destroyRoom(room, "")
+				}
+				s.SendElem(withErrorText(mucErr(roomJ, el, "cancel", "not-allowed"), "Seuls les administrateurs et les modérateurs peuvent créer des salons publics : vous pouvez créer un groupe privé."))
+				return
+			}
 			srv.applyRoomConfig(room, x)
 			if wasPublic || (room.Config.Public && !room.Config.MembersOnly) {
 				srv.announceRooms()

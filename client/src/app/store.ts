@@ -3,7 +3,7 @@
 import {
   type Attachment, type Bookmark, type Call, CallManager, type ChatMessage, FileUploader, type GroupMessage,
   AccountClient, AdminClient, type PollDef, type PollResults, type CustomEmoji, EmojiClient, GroupCallManager, type StickerPack, type KV, MucManager, type Occupant, OmemoManager, type ParticipantInfo, ProfileManager, type RoomCall, type Show, XmppClient,
-  accountStorage, bareJid, child, childrenOf, x, correctionNode, cutRanges, encryptFile, guessType, isAesgcmUrl, type MessageMeta, newId, replyParts, type XNode,
+  accountStorage, bareJid, child, childrenOf, childText, x, correctionNode, cutRanges, encryptFile, guessType, isAesgcmUrl, type MessageMeta, newId, replyParts, type XNode,
 } from '../xmpp';
 
 import { convertEmoticons } from './emoji';
@@ -36,7 +36,7 @@ class LazyKV implements KV {
   }
 }
 
-export type Section = 'home' | 'channels' | 'explore' | 'admin';
+export type Section = 'home' | 'channels' | 'explore' | 'admin' | 'remote';
 
 export interface VoicePrefs {
   /** voice activity, or push-to-talk */
@@ -124,6 +124,17 @@ interface PendingEdit {
 }
 
 const BOT_NS = 'urn:xmppchat:bot:0';
+export interface RoomCard { jid: string; name: string; desc: string; subject: string; occupants: number; voice: boolean; membersOnly: boolean; password: boolean; lang: string; category: string }
+export interface ServerInfo { service: string; name: string; icon: string; description: string; web?: string; loaded: boolean; dissonance?: boolean }
+/** a picture of another server through this server's signed relay (link previews), or null */
+async function proxiedImage(url: string): Promise<string | null> {
+  try {
+    const res = await store.client.conn.iq('get', store.client.conn.domain, x('preview', { xmlns: 'urn:xmppchat:preview:0', url }));
+    return child(res, 'preview', 'urn:xmppchat:preview:0')?.getAttribute('image') ?? null;
+  } catch {
+    return null;
+  }
+}
 export interface BotInfo { id: string; kind: 'hook' | 'command'; name: string; room: string; trigger?: string; url?: string; description?: string; secret?: string; hookUrl?: string; by: string; created: string; uses: number; last?: string }
 function parseBot(e: Element): BotInfo {
   const a = (k: string) => e.getAttribute(k) ?? undefined;
@@ -315,6 +326,170 @@ export class AppStore {
   registrationMode = 'open';
   /** the server can send a password reset link by e-mail */
   passwordReset = false;
+  /** identity of this server (Administration → Paramètres généraux) */
+  serverName = '';
+  serverIcon = '';
+  /** who may create public rooms: everyone, or administrators and moderators */
+  roomCreation: 'all' | 'staff' = 'all';
+  get canCreateChannels() {
+    return this.roomCreation !== 'staff' || this.can('rooms') || this.can('reports');
+  }
+
+  // ---------- servers and room directory (Explore) ----------
+
+  /** server shown in the rail / Explore: MUC service domain ('' = this server) */
+  remoteService = '';
+  exploreService = '';
+  directory = new Map<string, { state: 'loading' | 'ok' | 'error'; error?: string; rooms: { jid: string; name: string }[] }>();
+  roomCards = new Map<string, RoomCard | 'loading' | null>();
+  servers = new Map<string, ServerInfo>();
+  /** servers looked at in Explore (kept on this device) */
+  exploredServers: string[] = (() => { try { return JSON.parse(localStorage.getItem('xmppchat.explored') || '[]'); } catch { return []; } })();
+
+  /** MUC services of the rooms joined on other servers, with their rooms */
+  remoteServers() {
+    const by = new Map<string, RoomMeta[]>();
+    for (const r of this.rooms.values()) {
+      if (!this.isRemoteRoom(r.jid)) continue;
+      const svc = r.jid.split('@')[1];
+      by.set(svc, [...(by.get(svc) ?? []), r]);
+    }
+    return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }
+
+  /** Reads again the name, icon and rules of this server (after a change in the administration). */
+  async refreshServerConfig() {
+    try {
+      const c = await (await fetch('/config.json', { cache: 'no-store' })).json();
+      this.serverName = c.serverName || '';
+      this.serverIcon = c.serverIcon || '';
+      this.roomCreation = c.roomCreation === 'staff' ? 'staff' : 'all';
+      this.servers.delete(this.muc.service);
+      this.bump();
+    } catch {}
+  }
+
+  /** Name and icon of a server (Dissonance servers share them; others: their domain). */
+  serverInfo(service: string): ServerInfo {
+    const known = this.servers.get(service);
+    if (known) return known;
+    const guess: ServerInfo = { service, name: service.replace(/^(conference|muc|chat|rooms|salons?|groupchat|chatrooms)\./, ''), icon: '', description: '', loaded: false };
+    this.servers.set(service, guess);
+    void this.loadServerInfo(service);
+    return guess;
+  }
+
+  private async loadServerInfo(service: string) {
+    const parent = service.split('.').slice(1).join('.');
+    const read = async (jid: string) => {
+      const res = await this.client.conn.iq('get', jid, x('query', { xmlns: 'http://jabber.org/protocol/disco#info' }));
+      const q = child(res, 'query', 'http://jabber.org/protocol/disco#info');
+      for (const form of childrenOf(q, 'x')) {
+        const f: Record<string, string> = {};
+        for (const fl of childrenOf(form, 'field')) f[fl.getAttribute('var') ?? ''] = childText(fl, 'value') ?? '';
+        if (f.FORM_TYPE === 'urn:xmppchat:server-info:0') return f;
+      }
+      return null;
+    };
+    let info: Record<string, string> | null = null;
+    try { info = await read(service); } catch {}
+    if (!info && parent.includes('.')) try { info = await read(parent); } catch {}
+    const cur = this.servers.get(service)!;
+    const next: ServerInfo = { ...cur, loaded: true, dissonance: !!info };
+    if (info) {
+      next.name = info.name || cur.name;
+      next.description = info.description || '';
+      next.web = info.web || '';
+      if (info.icon) {
+        // the picture goes through this server (signed relay of the link previews): no direct contact with the other server
+        const local = service === this.muc.service;
+        next.icon = local ? info.icon : (await proxiedImage(info.icon)) ?? '';
+      }
+    }
+    this.servers.set(service, next);
+    this.bump();
+  }
+
+  /** Room list of a server ('' = this one), loaded once (reload = true to refresh). */
+  async loadDirectory(service: string, reload = false) {
+    const key = service || this.muc.service;
+    const have = this.directory.get(key);
+    if (have && !reload && have.state !== 'error') return;
+    this.directory.set(key, { state: 'loading', rooms: have?.rooms ?? [] });
+    this.bump();
+    try {
+      const rooms = await this.muc.listPublicRooms(key);
+      this.directory.set(key, { state: 'ok', rooms });
+      if (key === this.muc.service) this.publicRooms = rooms;
+    } catch (err: any) {
+      this.directory.set(key, { state: 'error', rooms: [], error: err?.condition === 'remote-server-not-found' || err?.condition === 'remote-server-timeout'
+        ? t("Serveur injoignable (fédération désactivée ici ou là-bas ?)") : t("Impossible : ") + (err?.condition ?? err?.message ?? err) });
+    }
+    this.bump();
+  }
+
+  /** Look at another server in Explore: finds its rooms service (jabber.fr → chat.jabberfr.org). */
+  async exploreDomain(domain: string) {
+    domain = domain.trim().toLowerCase().replace(/^.*@/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (!domain) return;
+    const service = await this.muc.findService(domain);
+    this.exploredServers = [service, ...this.exploredServers.filter((s) => s !== service)].slice(0, 12);
+    try { localStorage.setItem('xmppchat.explored', JSON.stringify(this.exploredServers)); } catch {}
+    this.showExplore(service);
+  }
+
+  showExplore(service = '') {
+    this.exploreService = service === this.muc.service ? '' : service;
+    this.section = 'explore';
+    this.mobileChat = true;
+    void this.loadDirectory(this.exploreService);
+    this.bump();
+  }
+
+  private cardQueue: string[] = [];
+  private cardRunning = 0;
+  /** Details of a room of the directory (description, people…), fetched a few at a time. */
+  roomCard(jid: string) {
+    const c = this.roomCards.get(jid);
+    if (c !== undefined) return c;
+    this.roomCards.set(jid, 'loading');
+    this.cardQueue.push(jid);
+    this.pumpCards();
+    return 'loading' as const;
+  }
+  private pumpCards() {
+    while (this.cardRunning < 6 && this.cardQueue.length) {
+      const jid = this.cardQueue.shift()!;
+      this.cardRunning++;
+      void this.muc.roomInfo(jid)
+        .then((i) => this.roomCards.set(jid, { jid, name: i.name, desc: i.desc, subject: i.subject, occupants: i.occupants, voice: i.voice, membersOnly: i.membersOnly, password: i.password, lang: i.lang, category: i.category }))
+        .catch(() => this.roomCards.set(jid, null))
+        .finally(() => {
+          this.cardRunning--;
+          this.pumpCards();
+          this.bumpSoon();
+        });
+    }
+  }
+  private bumpTimer = 0;
+  private bumpSoon() {
+    if (this.bumpTimer) return;
+    this.bumpTimer = window.setTimeout(() => ((this.bumpTimer = 0), this.bump()), 120);
+  }
+
+  /** Join (or open) a room from the directory. */
+  async enterRoom(jid: string, name?: string) {
+    try {
+      if (!this.rooms.get(jid)?.joined) await this.joinRoom(jid, name);
+      const remote = this.isRemoteRoom(jid);
+      this.section = remote ? 'remote' : 'channels';
+      if (remote) this.remoteService = jid.split('@')[1];
+      this.open('room:' + jid);
+    } catch (e: any) {
+      this.toast(t("Impossible de rejoindre : ") + (e?.condition ?? e?.message));
+    }
+  }
+
   /** link previews: allowed by the server / wanted on this device */
   linkPreviews = true;
   showPreviews = (() => { try { return localStorage.getItem('xmppchat.previews') !== '0'; } catch { return true; } })();
@@ -413,6 +588,7 @@ export class AppStore {
 
     client.on('roster', () => this.bump());
     client.on('rosterItem', () => this.bump());
+    client.on('blocklist', () => this.bump());
     client.on('presence', () => this.bump());
     client.on('subscriptionRequest', ({ from }) => {
       this.requests.add(from);
@@ -545,6 +721,9 @@ export class AppStore {
         if (c.passwordPolicy) this.passwordPolicy = c.passwordPolicy;
         this.setupPending = !!c.setup;
         this.linkPreviews = c.linkPreviews !== false;
+        this.serverName = c.serverName || '';
+        this.serverIcon = c.serverIcon || '';
+        this.roomCreation = c.roomCreation === 'staff' ? 'staff' : 'all';
         this.passwordReset = !!c.passwordReset;
         this.gifEnabled = !!c.gif;
         this.vapidKey = c.vapidPublicKey ?? '';
@@ -1024,7 +1203,68 @@ export class AppStore {
     this.bump();
   }
 
+  // ---------- blocking (XEP-0191) and closed conversations ----------
+
+  isBlocked(jid: string) {
+    return !!jid && this.client.isBlocked(jid);
+  }
+  async setBlocked(jid: string, on: boolean) {
+    try {
+      await this.client.setBlocked(bareJid(jid), on);
+      this.toast(on ? t("{name} est bloqué : vous ne recevrez plus ses messages ni ses appels.", { name: this.displayName(jid) }) : t("{name} est débloqué.", { name: this.displayName(jid) }));
+    } catch (e: any) {
+      this.toast(t("Action refusée : ") + (e?.text || e?.condition || e?.message));
+    }
+    this.bump();
+  }
+
+  private closedKey() {
+    return 'xmppchat.closed:' + this.me;
+  }
+  private closedCache: { me: string; map: Record<string, number> } | null = null;
+  /** private conversations closed by the user (on this device): jid → when */
+  get closedDms(): Record<string, number> {
+    if (this.closedCache?.me !== this.me) {
+      let map = {};
+      try { map = JSON.parse(localStorage.getItem(this.closedKey()) || '{}'); } catch {}
+      this.closedCache = { me: this.me, map };
+    }
+    return this.closedCache.map;
+  }
+  private saveClosed() {
+    try { localStorage.setItem(this.closedKey(), JSON.stringify(this.closedDms)); } catch {}
+  }
+  /** Removes a private conversation from the list (its messages are kept; it comes back with the next message). */
+  closeDm(jid: string) {
+    this.closedDms[jid] = Date.now();
+    this.saveClosed();
+    if (this.active === DM(jid)) {
+      this.active = null;
+      this.mobileChat = false;
+    }
+    this.menu = null;
+    this.bump();
+  }
+  /** Is this private conversation shown in the list? (closed, and no message since) */
+  dmShown(jid: string) {
+    const closed = this.closedDms[jid];
+    if (!closed) return true;
+    if (this.active === DM(jid)) return true;
+    const msgs = this.conversations.get(DM(jid))?.messages ?? [];
+    const last = msgs[msgs.length - 1];
+    if (last && last.stamp.getTime() > closed) {
+      delete this.closedDms[jid];
+      this.saveClosed();
+      return true;
+    }
+    return false;
+  }
+
   messageUser(jid: string) {
+    if (this.closedDms[jid]) {
+      delete this.closedDms[jid];
+      this.saveClosed();
+    }
     this.menu = null;
     this.modal = null;
     this.section = 'home';
@@ -1757,6 +1997,10 @@ export class AppStore {
   // ---------- navigation ----------
 
   open(key: string | null) {
+    if (key?.startsWith('dm:') && this.closedDms[key.slice(3)]) {
+      delete this.closedDms[key.slice(3)];
+      this.saveClosed();
+    }
     this.active = key;
     this.mobileChat = !!key;
     if (key) {
@@ -1787,7 +2031,7 @@ export class AppStore {
   setSection(s: Section) {
     this.section = s;
     if (s === 'admin') this.mobileChat = true;
-    if (s === 'explore') void this.loadPublicRooms();
+    if (s === 'explore') this.showExplore(this.exploreService);
     if (s === 'channels') void this.syncPublicRooms();
     this.bump();
   }

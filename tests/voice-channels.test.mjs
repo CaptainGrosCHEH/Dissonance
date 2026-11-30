@@ -154,7 +154,7 @@ test('nouveaux salons visibles automatiquement ; quitter un salon le masque, Exp
   assert.equal(await annonces.count(), 0);
   // the directory brings it back
   await bob.getByRole('button', { name: 'Explorer les salons publics' }).click();
-  await bob.locator('.explore-item', { hasText: 'Annonces' }).getByRole('button', { name: 'Rejoindre' }).click();
+  await bob.locator('.room-card', { hasText: 'Annonces' }).getByRole('button', { name: 'Rejoindre' }).click();
   await bob.getByRole('button', { name: 'Salons', exact: true }).click();
   await annonces.waitFor();
 });
