@@ -43,7 +43,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les
   avec nouvel essai. Paquets : installateur et portable Windows (construits sur Windows ou par
   GitHub Actions), .zip Windows, AppImage, .deb et .tar.gz Linux.
 
+**Corrigé**
+- Les pages plus hautes que l'écran (Administration → Sécurité, Modération automatique…) ne
+  défilaient pas : le bas de la page était inaccessible.
+
 **Modifié**
+- `scripts/installer-linux.sh` : installation sur un serveur Linux en une commande (service
+  systemd durci, HTTPS Let's Encrypt ou certificat auto-signé pour un réseau local, pare-feu).
+- La page de connexion explique quand la page est ouverte sans HTTPS (au lieu de l'erreur
+  « crypto.subtle is undefined »).
 - **Les salons textuels n'acceptent plus le vocal** : seuls les salons vocaux et les groupes
   privés ont un appel ; le serveur refuse aussi (relais et appels pair-à-pair).
 - Comptes : date de création enregistrée (utilisée par la modération automatique).

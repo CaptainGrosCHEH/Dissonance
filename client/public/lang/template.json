@@ -355,6 +355,7 @@
   "Connexion": "",
   "Connexion fermée": "",
   "Connexion impossible": "",
+  "Connexion non sécurisée : Dissonance a besoin de HTTPS (chiffrement, micro, notifications). Ouvrez le serveur avec une adresse https:// — l’administrateur peut activer le certificat Let’s Encrypt automatique (acme = oui dans dissonance.ini).": "",
   "Connexion perdue": "",
   "Connexion perdue, reconnexion en cours…": "",
   "connexion…": "",

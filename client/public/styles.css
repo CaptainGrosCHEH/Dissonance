@@ -62,7 +62,7 @@ label input:not([type=checkbox]):not([type=radio]), .side-search input { backgro
 .error { background: #ec5a5a22; color: #ff8a8d; border-radius: 4px; padding: 8px 10px; font-size: 14px; }
 
 /* ---------- layout ---------- */
-.app { display: grid; grid-template-columns: 72px 240px 1fr auto; height: 100%; }
+.app { display: grid; grid-template-columns: 72px 240px 1fr auto; grid-template-rows: minmax(0, 1fr); height: 100%; }
 .reconnect-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: var(--yellow); color: #000; text-align: center; font-size: 13px; padding: 3px; font-weight: 600; }
 .rail { background: var(--bg-rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; overflow-y: auto; }
 .rail-btn { position: relative; width: 48px; height: 48px; border-radius: 14px; border: 2px solid transparent; background: var(--bg-main); color: var(--text); display: grid; place-items: center; transition: background .15s, border-color .15s; }
@@ -376,7 +376,7 @@ label input:not([type=checkbox]):not([type=radio]), .side-search input { backgro
 .cam-tag { color: var(--muted); display: inline-flex; }
 
 /* ---------- administration ---------- */
-.admin-body { flex: 1; overflow: auto; padding: 16px 24px; }
+.admin-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px; }
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .stat-card { background: var(--bg-side); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
 .stat-label { font-size: 12px; text-transform: uppercase; color: var(--muted); letter-spacing: .02em; }

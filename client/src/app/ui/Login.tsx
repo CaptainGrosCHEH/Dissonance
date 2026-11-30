@@ -155,6 +155,11 @@ export function Login() {
           <h1>{mode === 'login' ? t("Ha, te revoilà !") : mode === 'forgot' ? t("Mot de passe oublié") : t("Créer un compte")}</h1>
           <p className="muted">{mode === 'login' ? t("Connecte-toi pour retrouver tes discussions.") : mode === 'forgot' ? t("Un lien sera envoyé à l’adresse e-mail de ton compte.") : t("Ton adresse sera identifiant@{host}", { host })}</p>
         </div>
+        {typeof window !== 'undefined' && !window.isSecureContext ? (
+          <div className="error" role="alert" data-insecure>
+            {t("Connexion non sécurisée : Dissonance a besoin de HTTPS (chiffrement, micro, notifications). Ouvrez le serveur avec une adresse https:// — l’administrateur peut activer le certificat Let’s Encrypt automatique (acme = oui dans dissonance.ini).")}
+          </div>
+        ) : null}
         <label>{t("Identifiant")}{" "}{mode === 'login' ? t("ou adresse XMPP") : ''}
           <input name="user" autoComplete="username" required value={user} onInput={(e: any) => setUser(e.target.value)} placeholder={mode === 'login' ? t("toi ou toi@{host}", { host }) : 'toi'} autoFocus />
         </label>

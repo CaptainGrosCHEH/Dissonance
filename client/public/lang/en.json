@@ -1139,5 +1139,6 @@
   "Vu par ": "Seen by ",
   "Vue d’ensemble": "Overview",
   "Webhooks": "Webhooks",
-  "Webhooks entrants": "Incoming webhooks"
+  "Webhooks entrants": "Incoming webhooks",
+  "Connexion non sécurisée : Dissonance a besoin de HTTPS (chiffrement, micro, notifications). Ouvrez le serveur avec une adresse https:// — l’administrateur peut activer le certificat Let’s Encrypt automatique (acme = oui dans dissonance.ini).": "Insecure connection: Dissonance needs HTTPS (encryption, microphone, notifications). Open the server with an https:// address — the administrator can turn on the automatic Let’s Encrypt certificate (acme = oui in dissonance.ini)."
 }

@@ -125,6 +125,21 @@ RFC 6120/6121/7395 (XMPP, WebSocket), SASL SCRAM-SHA-256/SHA-1, XEP-0030, 0045 (
 Au premier lancement, un fichier `dissonance.ini` commenté est créé à côté du programme : toutes
 les options y sont expliquées. Les données vont dans `data/`.
 
+### Sur un serveur Linux, en une commande
+
+```sh
+# avec un nom de domaine (HTTPS Let's Encrypt automatique ; ports 80 et 443 ouverts)
+sudo sh scripts/installer-linux.sh ./dissonance-linux-amd64 --domaine chat.exemple.fr --email vous@exemple.fr
+# sans nom de domaine (réseau local) : certificat auto-signé
+sudo sh scripts/installer-linux.sh ./dissonance-linux-amd64 --ip 192.168.1.20
+```
+
+Le script installe le service systemd, la configuration (`/etc/dissonance/dissonance.ini`), les
+données (`/var/lib/dissonance`), ouvre le pare-feu s'il est actif et affiche l'adresse de
+l'assistant de premier lancement. **HTTPS est obligatoire** : en `http://` (hors `localhost`), le
+navigateur désactive le chiffrement — erreur « crypto.subtle is undefined » à la connexion —, le
+micro et les notifications.
+
 ### En production (avec un nom de domaine)
 
 Prérequis : un serveur avec un nom de domaine (ex. `chat.exemple.fr`) qui pointe vers lui.
