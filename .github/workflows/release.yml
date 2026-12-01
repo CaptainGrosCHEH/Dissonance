@@ -40,7 +40,7 @@ jobs:
         run: cd server && go test -tags extdrivers ./...
         env:
           TEST_MYSQL_DSN: xmpp:xmpp@tcp(127.0.0.1:3306)/xmppchat_test
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Implémentation OMEMO de référence (tests d'interopérabilité)
         run: |
