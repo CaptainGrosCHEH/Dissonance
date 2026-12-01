@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version: "stable" }
       - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - name: Application web
         run: cd client && npm install && node build.mjs
