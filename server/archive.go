@@ -427,6 +427,7 @@ func (srv *Server) maintenance() {
 			srv.purgeArchives()
 			srv.purgeUploads()
 			srv.purgeUnverified()
+			srv.purgeSeen()
 		}
 		srv.flushStats()
 		srv.expireMutes()

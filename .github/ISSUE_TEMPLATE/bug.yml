@@ -1,0 +1,35 @@
+name: Signaler un bug
+description: Quelque chose ne marche pas comme prévu
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Faille de sécurité ? **N'ouvrez pas de ticket public** : onglet Security → Report a vulnerability."
+  - type: input
+    id: version
+    attributes: { label: Version, description: "Visible dans Paramètres, ou sur /status", placeholder: "1.10.1" }
+    validations: { required: true }
+  - type: dropdown
+    id: os
+    attributes:
+      label: Système du serveur
+      options: [Windows, Linux x86-64, Linux ARM64, autre]
+  - type: dropdown
+    id: db
+    attributes:
+      label: Stockage
+      options: [SQLite, MariaDB / MySQL, JSON]
+  - type: input
+    id: client
+    attributes: { label: Client, description: "Navigateur et version, ou application XMPP (Conversations, Gajim…)" }
+  - type: textarea
+    id: steps
+    attributes: { label: Étapes pour reproduire, placeholder: "1. …\n2. …\n3. …" }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: Résultat attendu et résultat obtenu }
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes: { label: Journal du serveur / console du navigateur, render: text, description: "Retirez mots de passe, adresses e-mail et IP." }

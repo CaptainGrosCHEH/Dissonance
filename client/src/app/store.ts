@@ -189,7 +189,10 @@ export interface RoomMeta {
   subject: string;
   occupants: Occupant[];
   affiliation: string;
-  members?: { jid: string; affiliation: string }[];
+  members?: { jid: string; affiliation: string; nick?: string; last?: string }[];
+  /** my rights in this room (Dissonance); undefined = unknown, everything allowed */
+  perms?: string[];
+  membersAt?: number;
   /** voice channel: listed under "Salons vocaux", a click joins the voice */
   voice?: boolean;
   /** moderation settings (this server) */
@@ -332,7 +335,30 @@ export class AppStore {
   /** who may create public rooms: everyone, or administrators and moderators */
   roomCreation: 'all' | 'staff' = 'all';
   get canCreateChannels() {
-    return this.roomCreation !== 'staff' || this.can('rooms') || this.can('reports');
+    return this.myPerms.has('create_rooms') || this.can('rooms');
+  }
+  get canCreateGroups() {
+    return this.myPerms.has('create_groups') || this.can('rooms');
+  }
+  /** rights of the community given by my groups (server/roles.go): create_rooms, create_groups… */
+  myPerms = new Set<string>(['view', 'send', 'attach', 'voice', 'speak', 'create_rooms', 'create_groups']);
+  async loadMyPerms() {
+    try {
+      const res = await this.client.conn.iq('get', this.client.conn.domain, x('query', { xmlns: 'http://jabber.org/protocol/disco#info' }));
+      for (const form of res.getElementsByTagNameNS('jabber:x:data', 'x')) {
+        const f: Record<string, string> = {};
+        for (const fl of childrenOf(form, 'field')) f[fl.getAttribute('var') ?? ''] = childText(fl, 'value') ?? '';
+        if (f.FORM_TYPE === 'urn:xmppchat:my-perms:0') {
+          this.myPerms = new Set(f.perms.split(' ').filter(Boolean));
+          this.bump();
+        }
+      }
+    } catch {}
+  }
+  /** a right of mine in a room (view, send, attach, voice, speak) */
+  roomCan(room: string, perm: string) {
+    const p = this.rooms.get(room)?.perms;
+    return !p || p.includes(perm);
   }
 
   // ---------- servers and room directory (Explore) ----------
@@ -613,7 +639,13 @@ export class AppStore {
     client.conn.on('message', (el) => {
       if (el.getAttribute('from') !== muc.service || !el.getElementsByTagNameNS('urn:xmppchat:rooms', 'rooms').length) return;
       if (roomsTimer) clearTimeout(roomsTimer);
-      roomsTimer = setTimeout(() => void this.syncPublicRooms(), 300);
+      roomsTimer = setTimeout(() => {
+        void this.syncPublicRooms();
+        void this.loadMyPerms(); // groups or rules may have changed
+        // names and categories may have changed
+        this.roomCards.clear();
+        for (const r of this.rooms.values()) if (!this.isRemoteRoom(r.jid) && !r.membersOnly && r.joined) void this.refreshRoomInfo(r.jid);
+      }, 300);
     });
     muc.on('occupant', ({ room }) => this.syncRoom(room));
     muc.on('roomJoined', (r) => {
@@ -894,6 +926,7 @@ export class AppStore {
         this.bump();
       }
     }).catch(() => {});
+    void this.loadMyPerms();
     void this.admin.available().then(async (ok) => {
       this.isAdmin = ok;
       if (ok) {
@@ -979,6 +1012,7 @@ export class AppStore {
       return;
     }
     this.publicRooms = list;
+    void this.loadCategories();
     const nick = this.myNick();
     await Promise.all(list.map(async (r) => {
       const jid = bareJid(r.jid);
@@ -1887,15 +1921,16 @@ export class AppStore {
       if (!this.rooms.has(jid) && (!this.muc.rooms.get(jid)?.joined || this.hiddenRooms.has(jid))) return; // left meanwhile
       const meta = this.ensureRoom(jid);
       Object.assign(meta, { name: info.name || meta.name, desc: info.desc, membersOnly: info.membersOnly, public: info.public, voice: info.voice,
-        moderated: info.moderated, category: info.category, voiceSpeak: info.voiceSpeak, slowMode: info.slowMode });
+        moderated: info.moderated, category: info.category, voiceSpeak: info.voiceSpeak, slowMode: info.slowMode, perms: info.perms ?? undefined });
       if (meta.membersOnly && meta.joined) meta.members = await this.muc.getMembers(jid).catch(() => meta.members);
+      else if (meta.joined) await this.loadParticipants(jid, true);
       this.bump();
     } catch {
       /* not reachable */
     }
   }
 
-  private forgetRoom(jid: string) {
+  forgetRoom(jid: string) {
     this.rooms.delete(jid);
     this.bookmarks = this.bookmarks.filter((b) => b.jid !== jid);
     void this.muc.removeBookmark(jid).catch(() => {});
@@ -1922,8 +1957,9 @@ export class AppStore {
     return jid;
   }
 
-  async createChannel(name: string, desc: string, voice = false) {
+  async createChannel(name: string, desc: string, voice = false, category = '') {
     const room = await this.muc.createChannel(name, this.myNick(), desc, voice);
+    if (category) await this.muc.setConfig(room.jid, { category }).catch(() => {});
     await this.muc.addBookmark({ jid: room.jid, name, nick: room.nick, autojoin: true });
     this.ensureRoom(room.jid, name);
     await this.refreshRoomInfo(room.jid);
@@ -1961,8 +1997,88 @@ export class AppStore {
     this.bump();
   }
 
+  // ---------- groups of rooms (categories, server/categories.go) ----------
+
+  categories: string[] = [];
+  canManageRooms = false;
+  async loadCategories() {
+    try {
+      const res = await this.client.conn.iq('get', this.muc.service, x('categories', { xmlns: 'urn:xmppchat:rooms' }));
+      const q = child(res, 'categories', 'urn:xmppchat:rooms');
+      const list = childrenOf(q, 'item').map((i) => i.getAttribute('name') ?? '').filter(Boolean);
+      const manage = q?.getAttribute('manage') === '1';
+      if (list.join('\n') !== this.categories.join('\n') || manage !== this.canManageRooms) {
+        this.categories = list;
+        this.canManageRooms = manage;
+        this.bump();
+      }
+    } catch {
+      /* older server */
+    }
+  }
+  private async roomsIQ(el: any) {
+    try {
+      await this.client.conn.iq('set', this.muc.service, el);
+      await this.loadCategories();
+      await this.syncPublicRooms();
+      for (const r of this.rooms.values()) if (!this.isRemoteRoom(r.jid) && !r.membersOnly) void this.refreshRoomInfo(r.jid);
+      this.roomCards.clear();
+    } catch (e: any) {
+      this.toast(t("Action refusée : ") + (e?.text || e?.condition || e?.message));
+    }
+    this.bump();
+  }
+  setCategories(list: string[]) {
+    return this.roomsIQ(x('categories', { xmlns: 'urn:xmppchat:rooms' }, ...list.map((name) => x('item', { name }))));
+  }
+  renameCategory(from: string, to: string) {
+    return this.roomsIQ(x('rename', { xmlns: 'urn:xmppchat:rooms', from, to }));
+  }
+  /** Moves a room into a category ('' = none). */
+  moveRoom(room: string, category: string) {
+    const meta = this.rooms.get(room);
+    if (meta) meta.category = category; // at once in the list
+    return this.roomsIQ(x('move', { xmlns: 'urn:xmppchat:rooms', room, category }));
+  }
+
+  /** Every public room of this server, joined or not, for the channel list. */
+  channelEntries() {
+    const out = new Map<string, { jid: string; name: string; voice: boolean; category: string; joined: boolean }>();
+    const listed = new Set(this.publicRooms.map((p) => bareJid(p.jid)));
+    for (const r of this.rooms.values()) {
+      if (r.membersOnly || this.isRemoteRoom(r.jid)) continue;
+      if (!r.joined && !listed.has(r.jid)) continue; // deleted, or no longer visible to me
+      if (r.perms && !r.perms.includes('view')) continue;
+      out.set(r.jid, { jid: r.jid, name: r.name || localPart(r.jid), voice: !!r.voice, category: r.category?.trim() ?? '', joined: !!r.joined });
+    }
+    for (const p of this.publicRooms) {
+      const jid = bareJid(p.jid);
+      if (out.has(jid) || this.isRemoteRoom(jid)) continue;
+      const card = this.roomCard(jid);
+      const c = card && card !== 'loading' ? card : null;
+      out.set(jid, { jid, name: c?.name || p.name || localPart(jid), voice: !!c?.voice, category: c?.category?.trim() ?? '', joined: false });
+    }
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Public rooms: the people who took part (offline ones shown in the member list); every minute at most. */
+  async loadParticipants(jid: string, force = false) {
+    const meta = this.rooms.get(jid);
+    if (!meta || meta.membersOnly || this.isRemoteRoom(jid)) return;
+    if (!force && meta.membersAt && Date.now() - meta.membersAt < 60000) return;
+    meta.membersAt = Date.now();
+    try {
+      const list = await this.muc.getParticipants(jid);
+      meta.members = list.map((p) => ({ jid: p.jid, affiliation: 'none', nick: p.nick, last: p.last }));
+      this.bump();
+    } catch {
+      /* older server, or another XMPP server: only the people present */
+    }
+  }
+
   async leaveRoom(jid: string) {
     if (this.groupCall?.room === jid) this.groupCall.leave();
+    if (!this.rooms.get(jid)?.membersOnly) await this.muc.forgetMe(jid).catch(() => {});
     if (this.rooms.get(jid) && !this.rooms.get(jid)!.membersOnly) {
       this.hiddenRooms.add(jid); // left on purpose: not joined again automatically (Explorer brings it back)
       this.saveHiddenRooms();
@@ -2470,6 +2586,10 @@ export class AppStore {
     const meta = this.rooms.get(room);
     if (meta && !meta.voice && !meta.membersOnly) {
       this.toast(t("Pas de vocal dans un salon textuel : utilisez un salon vocal."));
+      return;
+    }
+    if (!this.roomCan(room, 'voice')) {
+      this.toast(t("Vous n’avez pas la permission de rejoindre ce vocal."));
       return;
     }
     if (this.groupCall) this.leaveVoice(); // one voice channel at a time: switching moves you

@@ -1,0 +1,65 @@
+# Builds and tests on every push and pull request; checks known vulnerabilities;
+# attaches binaries to GitHub releases.
+name: build
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: xmppchat_test
+          MARIADB_USER: xmpp
+          MARIADB_PASSWORD: xmpp
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "stable" }
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Application web
+        run: cd client && npm install && node build.mjs
+      - name: Vulnérabilités connues (Go et npm)
+        run: |
+          cd server && go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+          cd ../client && npm audit --omit=dev --audit-level=high
+      - name: Pilotes de base de données
+        run: cd server && go get modernc.org/sqlite@latest github.com/go-sql-driver/mysql@latest && go mod tidy
+      - name: Tests Go (SQLite + MariaDB)
+        run: cd server && go test -tags extdrivers ./...
+        env:
+          TEST_MYSQL_DSN: xmpp:xmpp@tcp(127.0.0.1:3306)/xmppchat_test
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Implémentation OMEMO de référence (tests d'interopérabilité)
+        run: |
+          pip install 'oldmemo[xml]' 'twomemo[xml]' slixmpp
+          sudo apt-get install -y prosody lua-unbound pebble   # federation interoperability test, Let's Encrypt (ACME) test
+      - name: Tests navigateur
+        run: |
+          npm i -D playwright && npx playwright install --with-deps chromium
+          node --test --test-concurrency=1 tests/*.test.mjs
+      - name: Tests navigateur sur MariaDB
+        run: node --test --test-concurrency=1 tests/*.test.mjs
+        env:
+          TEST_DB: mysql
+          TEST_MYSQL_DSN: xmpp:xmpp@tcp(127.0.0.1:3306)/xmppchat_test
+      - name: Binaires
+        run: ./scripts/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: dissonance, path: build/ }
+      - name: Publier dans la release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with: { files: "build/*" }

@@ -64,6 +64,42 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les
   voir). Liste dans Amis → Bloqués ; elle suit le compte sur tous les appareils et fonctionne avec
   les applications XMPP compatibles (Conversations, Gajim, Dino…).
 
+- **Liste des membres des salons publics** : les personnes qui ont participé restent affichées
+  quand elles ne sont pas connectées (« Hors ligne », avec « vu hier », « vu le 3 novembre »…),
+  jusqu’à ce qu’elles quittent le salon. Les personnes exclues, bannies ou bloquées n’y figurent pas.
+  Réglable (Administration → Paramètres généraux) : retirées 1 semaine, 1 mois, 3 mois, 6 mois ou
+  1 an après leur dernière visite, ou fonctionnement habituel de XMPP (seules les personnes
+  présentes, rien n'est retenu).
+
+- **Tous les salons du serveur dans la liste**, comme les salons d'un serveur de discussion :
+  textuels et vocaux, même ceux qu'on n'a jamais ouverts ou qu'on a quittés (en grisé ; un clic
+  pour y entrer).
+- **Catégories de salons** : les administrateurs et les modérateurs créent des catégories
+  (« Nouvelle catégorie »), y rangent les salons par glisser-déposer, les renomment, les
+  réordonnent (Monter / Descendre) ou les suppriment (les salons restent). Le « + » d'une catégorie
+  crée un salon directement dedans ; les catégories repliées le restent.
+- Les administrateurs et les modérateurs peuvent supprimer n'importe quel salon public depuis ses
+  paramètres (bouton « Supprimer »), plus seulement depuis l'administration.
+
+- **Groupes et permissions (ACL)** — Administration → Groupes et permissions (remplace « Rôles ») :
+  - le groupe **Tout le monde** (tous les comptes, et les personnes des autres serveurs dans vos
+    salons) et autant de groupes que voulu (nom, couleur, ordre) ; un compte peut être dans
+    plusieurs groupes ;
+  - droits de la **communauté** : voir les salons, écrire, envoyer des fichiers, rejoindre les
+    vocaux, parler, créer des salons publics, créer des groupes privés ;
+  - droits d'**administration** : modérer tous les salons, gérer les salons (catégories,
+    permissions, suppression), comptes, connexions, signalements, invitations, annonces,
+    fichiers, émojis, journaux ;
+  - **permissions par catégorie et par salon** : pour chaque groupe, voir / écrire / fichiers /
+    vocal / parler peuvent être autorisés, refusés ou hérités (menu ⋯ d'une catégorie, Paramètres
+    du salon → Permissions). Exemples : salon d'annonces où seuls certains écrivent, salon caché
+    réservé à un groupe, catégorie sans fichiers ;
+  - tout est appliqué **par le serveur** (salon caché de l'annuaire et fermé, message refusé,
+    vocal refusé, parole coupée), aussi pour les applications XMPP ; un changement de droits
+    s'applique tout de suite (quelqu'un qui perd l'accès quitte le salon).
+  L'ancien réglage « Qui peut créer des salons publics ? » devient le droit « Créer des salons
+  publics » du groupe Tout le monde ; les rôles existants deviennent des groupes.
+
 **Corrigé**
 - Panneau du compte en bas à gauche : un long nom faisait sortir les boutons de la colonne ;
   couleurs restantes alignées sur le thème.

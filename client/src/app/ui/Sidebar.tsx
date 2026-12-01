@@ -106,7 +106,7 @@ function VoiceUsers({ room }: { room: string }) {
 }
 
 /** A voice channel, one click joins it (and leaves the previous one). */
-function VoiceChannel({ jid, name }: { jid: string; name: string }) {
+function VoiceChannel({ jid, name, joined = true }: { jid: string; name: string; joined?: boolean }) {
   const here = store.groupCall?.room === jid;
   const joining = store.joiningVoiceRoom === jid;
   const c = store.conversations.get('room:' + jid);
@@ -114,8 +114,9 @@ function VoiceChannel({ jid, name }: { jid: string; name: string }) {
     <div className="voice-channel" data-voice={jid}>
       <button className={'conv-item voice-item' + (here ? ' connected' : '') + (store.active === 'room:' + jid ? ' active' : '') + (c?.unread ? ' unread' : '')}
         data-conv={'room:' + jid} aria-label={t("Salon vocal {name}", { name })} title={here ? t("Vous êtes connecté — cliquer pour afficher") : t("Cliquer pour rejoindre")}
-        onClick={() => {
-          store.open('room:' + jid);
+        onClick={async () => {
+          if (!joined) await store.enterRoom(jid, name);
+          else store.open('room:' + jid);
           if (!here) void store.joinVoice(jid);
         }}>
         <span className="conv-icon"><Icon name="speaker" size={20} /></span>
@@ -202,53 +203,111 @@ function HomeList() {
   );
 }
 
-function Category({ id, title, onAdd, addLabel, children }: { id: string; title: string; onAdd?: () => void; addLabel: string; children: any }) {
-  const [open, setOpen] = useState(true);
+type CatAction = { label: string; run: () => void; danger?: boolean };
+function Category({ id, title, onAdd, addLabel, children, drop, actions }: { id: string; title: string; onAdd?: () => void; addLabel: string; children: any; drop?: (jid: string) => void; actions?: CatAction[] }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const key = 'xmppchat.cat-closed.' + id;
+  const [open, setOpenState] = useState(() => { try { return localStorage.getItem(key) !== '1'; } catch { return true; } });
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    try { v ? localStorage.removeItem(key) : localStorage.setItem(key, '1'); } catch {}
+  };
+  const [over, setOver] = useState(false);
+  const dnd = drop ? {
+    onDragOver: (e: any) => { if (e.dataTransfer.types.includes('application/x-dissonance-room')) { e.preventDefault(); setOver(true); } },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: any) => { e.preventDefault(); setOver(false); const j = e.dataTransfer.getData('application/x-dissonance-room'); if (j) drop(j); },
+  } : {};
   return (
-    <section className="category" data-category={id}>
+    <section className={'category' + (over ? ' drop-over' : '')} data-category={id} {...dnd}>
       <h3>
         <button className="cat-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className={'chevron' + (open ? ' open' : '')}>›</span>{title}
         </button>
+        {actions ? <button className="icon-btn small cat-menu" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label={t("Gérer la catégorie {name}", { name: title })} title={t("Gérer la catégorie")}><Icon name="more" size={16} /></button> : null}
         {onAdd ? <button className="icon-btn small" onClick={onAdd} aria-label={addLabel} title={addLabel}><Icon name="plus" size={16} /></button> : null}
       </h3>
+      {menuOpen && actions ? (
+        <div className="cat-actions" role="menu" onMouseLeave={() => setMenuOpen(false)}>
+          {actions.map((a) => <button key={a.label} role="menuitem" className={a.danger ? 'danger' : ''} onClick={() => (setMenuOpen(false), a.run())}>{a.label}</button>)}
+        </div>
+      ) : null}
       {open ? children : null}
     </section>
   );
 }
 
+type Entry = ReturnType<typeof store.channelEntries>[number];
+
+/** Rooms of this server, grouped by category: every public room, joined or not. */
 function ChannelList() {
-  const rooms = [...store.rooms.values()].filter((r) => !r.membersOnly).sort((a, b) => a.name.localeCompare(b.name));
-  const all = rooms.filter((r) => !store.isRemoteRoom(r.jid));
-  // channels with a category (set by their owner) are grouped under it, text then voice
-  const categories = [...new Set(all.map((r) => r.category?.trim()).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b));
-  const plain = all.filter((r) => !r.category?.trim());
-  const text = plain.filter((r) => !r.voice), voice = plain.filter((r) => r.voice);
-  const create = (voice: boolean) => (store.modal = { kind: 'channel', data: voice ? 'voice' : 'text' }, store.bump());
+  const all = store.channelEntries();
+  const manage = store.canManageRooms;
   const canCreate = store.canCreateChannels;
-  const textItem = (r: (typeof all)[0]) => (
-    <div key={r.jid}>
+  // categories: in the order chosen by the staff, then those only set in a room's settings
+  const used = [...new Set(all.map((r) => r.category).filter(Boolean))];
+  const categories = [...store.categories, ...used.filter((c) => !store.categories.includes(c)).sort((a, b) => a.localeCompare(b))];
+  const plain = all.filter((r) => !r.category);
+  const create = (voice: boolean, category = '') => (store.modal = { kind: 'channel', data: (voice ? 'voice' : 'text') + (category ? ':' + category : '') }, store.bump());
+  const drag = (r: Entry) => manage ? {
+    draggable: true,
+    onDragStart: (e: any) => { e.dataTransfer.setData('application/x-dissonance-room', r.jid); e.dataTransfer.effectAllowed = 'move'; },
+  } : {};
+  const item = (r: Entry) => r.voice ? (
+    <div key={r.jid} {...drag(r)} className={r.joined ? '' : 'not-joined'}><VoiceChannel jid={r.jid} name={r.name} joined={r.joined} /></div>
+  ) : r.joined ? (
+    <div key={r.jid} {...drag(r)}>
       <ConvItem convKey={'room:' + r.jid} title={r.name} avatarId={r.jid} icon="hash" voice={store.roomCalls.has(r.jid)} />
       <VoiceUsers room={r.jid} />
     </div>
+  ) : (
+    <div key={r.jid} {...drag(r)} className="not-joined">
+      <button className="conv-item" onClick={() => void store.enterRoom(r.jid, r.name)} data-conv={'room:' + r.jid} title={t("Rejoindre le salon")}>
+        <span className="conv-icon"><Icon name="hash" size={20} /></span>
+        <span className="conv-text"><span className="conv-title">{r.name}</span></span>
+      </button>
+    </div>
   );
+  const catActions = (cat: string): CatAction[] => {
+    const list = store.categories.includes(cat) ? [...store.categories] : [...store.categories, cat];
+    const at = list.indexOf(cat);
+    const swap = (j: number) => { const l = [...list]; [l[at], l[j]] = [l[j]!, l[at]!]; void store.setCategories(l); };
+    return [
+      { label: t("Permissions"), run: () => (store.modal = { kind: 'categoryPerms', data: cat }, store.bump()) },
+      { label: t("Renommer"), run: () => { const v = window.prompt(t("Nouveau nom de la catégorie"), cat)?.trim(); if (v && v !== cat) void store.renameCategory(cat, v); } },
+      ...(at > 0 ? [{ label: t("Monter"), run: () => swap(at - 1) }] : []),
+      ...(at < list.length - 1 ? [{ label: t("Descendre"), run: () => swap(at + 1) }] : []),
+      { label: t("Supprimer la catégorie"), danger: true, run: () => { if (confirm(t("Supprimer la catégorie « {name} » ? Ses salons sont gardés, sans catégorie.", { name: cat }))) void store.setCategories(list.filter((c) => c !== cat)); } },
+    ];
+  };
+  const newCategory = () => {
+    const name = window.prompt(t("Nom de la nouvelle catégorie"), '')?.trim();
+    if (name) void store.setCategories([...categories.filter((c) => store.categories.includes(c)), name]);
+  };
+  const text = plain.filter((r) => !r.voice), voice = plain.filter((r) => r.voice);
   return (
     <div className="side-scroll">
       {categories.map((cat) => {
-        const list = all.filter((r) => r.category?.trim() === cat);
+        const list = all.filter((r) => r.category === cat);
         return (
-          <Category key={cat} id={'cat-' + cat} title={cat} onAdd={canCreate ? () => create(false) : undefined} addLabel={t("Nouveau salon")}>
-            {list.filter((r) => !r.voice).map(textItem)}
-            {list.filter((r) => r.voice).map((r) => <VoiceChannel key={r.jid} jid={r.jid} name={r.name} />)}
+          <Category key={cat} id={'cat-' + cat} title={cat} onAdd={canCreate ? () => create(false, cat) : undefined} addLabel={t("Nouveau salon dans {name}", { name: cat })}
+            drop={manage ? (j) => void store.moveRoom(j, cat) : undefined} actions={manage ? catActions(cat) : undefined}>
+            {list.filter((r) => !r.voice).map(item)}
+            {list.filter((r) => r.voice).map(item)}
+            {!list.length ? <p className="empty">{manage ? t("Glissez des salons ici.") : t("Aucun salon.")}</p> : null}
           </Category>
         );
       })}
-      <Category id="text" title={t("Salons textuels")} onAdd={canCreate ? () => create(false) : undefined} addLabel={t("Nouveau salon textuel")}>
-        {text.length ? text.map(textItem) : <p className="empty">{categories.length ? t("Aucun autre salon.") : t("Crée un salon ou explore ceux du serveur.")}</p>}
+      <Category id="text" title={t("Salons textuels")} onAdd={canCreate ? () => create(false) : undefined} addLabel={t("Nouveau salon textuel")} drop={manage ? (j) => void store.moveRoom(j, '') : undefined}>
+        {text.length ? text.map(item) : <p className="empty">{categories.length ? t("Aucun autre salon.") : t("Crée un salon ou explore ceux du serveur.")}</p>}
       </Category>
-      <Category id="voice" title={t("Salons vocaux")} onAdd={canCreate ? () => create(true) : undefined} addLabel={t("Nouveau salon vocal")}>
-        {voice.length ? voice.map((r) => <VoiceChannel key={r.jid} jid={r.jid} name={r.name} />) : <p className="empty">{canCreate ? t("Aucun salon vocal. Crée-en un avec +.") : t("Aucun salon vocal.")}</p>}
+      <Category id="voice" title={t("Salons vocaux")} onAdd={canCreate ? () => create(true) : undefined} addLabel={t("Nouveau salon vocal")} drop={manage ? (j) => void store.moveRoom(j, '') : undefined}>
+        {voice.length ? voice.map(item) : <p className="empty">{canCreate ? t("Aucun salon vocal. Crée-en un avec +.") : t("Aucun salon vocal.")}</p>}
       </Category>
+      {manage ? (
+        <button className="conv-item new-category" onClick={newCategory}><span className="conv-icon"><Icon name="plus" size={18} /></span><span className="conv-text"><span className="conv-title">{t("Nouvelle catégorie")}</span></span></button>
+      ) : null}
+      {manage && (categories.length || all.length > 1) ? <p className="muted small hint">{t("Glissez-déposez un salon sur une catégorie pour l’y ranger.")}</p> : null}
     </div>
   );
 }

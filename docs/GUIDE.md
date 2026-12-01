@@ -138,6 +138,37 @@ jamais lues) :
   30 minutes (les invitations fonctionnent toujours). Boutons « Suspendre 1 heure », « jusqu'à
   nouvel ordre », « Rouvrir les inscriptions ».
 
+## Groupes et permissions
+
+Administration → **Groupes et permissions**. Chaque compte est dans le groupe **Tout le monde**, et
+dans les groupes que vous lui donnez (plusieurs possibles) ; il a les droits de tous ses groupes.
+
+| Droit | Effet |
+|---|---|
+| Voir les salons | le salon apparaît dans la liste et l'annuaire, on peut y entrer |
+| Écrire dans les salons | envoyer des messages |
+| Envoyer des fichiers | joindre des fichiers et des images |
+| Rejoindre les vocaux / Parler | entrer dans un vocal / y parler (sinon : écouter) |
+| Créer des salons publics / des groupes privés | boutons de création |
+| Modérer tous les salons | supprimer des messages, exclure, rendre muet partout (sauf groupes privés) |
+| Gérer les salons | créer, modifier, supprimer, catégories, permissions |
+| Comptes, Connexions, Signalements… | pages correspondantes de l'administration |
+
+**Par catégorie et par salon**, les cinq premiers droits peuvent être *autorisés*, *refusés* ou
+*hérités* pour chaque groupe (menu ⋯ d'une catégorie → Permissions ; Paramètres du salon →
+Permissions). Ordre : droits des groupes → règles de la catégorie → règles du salon. À chaque
+niveau, la règle de « Tout le monde » s'applique d'abord, puis celles des autres groupes de la
+personne (un « autorisé » l'emporte sur un « refusé »). Les propriétaires et administrateurs du
+salon, et les administrateurs du serveur, gardent tous les droits. Les groupes privés ne suivent
+que les droits des groupes.
+
+Exemples :
+- *Annonces* : Tout le monde → Écrire : refusé ; Équipe → Écrire : autorisé.
+- *Salon caché* : Tout le monde → Voir : refusé ; Membres → Voir : autorisé.
+- *Catégorie sans fichiers* : Tout le monde → Envoyer des fichiers : refusé.
+- *Nouveaux venus en lecture seule* : retirez « Écrire » à Tout le monde, créez un groupe
+  « Membres » qui l'a, et ajoutez-y les gens.
+
 ## Identité du serveur et création des salons
 
 Administration → Paramètres généraux → **Identité du serveur** : nom (40 caractères), description
@@ -147,9 +178,8 @@ salons (champ `FORM_TYPE = urn:xmppchat:server-info:0` du disco#info du domaine 
 salons ; l'image passe par le relais de leur propre serveur). Les autres logiciels XMPP affichent
 les initiales du domaine.
 
-« **Qui peut créer des salons publics ?** » : tout le monde, ou les administrateurs et les
-modérateurs seulement (rôles ayant le droit « Salons et groupes » ou « Signalements »). Les
-groupes privés restent ouverts à tous. Le serveur l'applique aussi aux applications XMPP.
+La création des salons publics et des groupes privés se règle par les droits « Créer des salons
+publics » et « Créer des groupes privés » des groupes (voir Groupes et permissions).
 
 ## Salons de conférence
 

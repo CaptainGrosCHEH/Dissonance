@@ -41,11 +41,27 @@ func (srv *Server) serverInfoForm() *Elem {
 
 // mayCreateChannel: may this account create public rooms? (srv.mu held)
 func (srv *Server) mayCreateChannel(bare string) bool {
-	if srv.setting("room_creation") != "staff" {
-		return true
-	}
 	l := localOf(bare, srv.domain)
-	return l != "" && (srv.isAdmin(l) || srv.can(l, "rooms") || srv.can(l, "reports"))
+	return l != "" && (srv.userCan(l, "create_rooms") || srv.can(l, "rooms"))
+}
+
+// mayCreateGroup: may this account create private groups? (srv.mu held)
+func (srv *Server) mayCreateGroup(bare string) bool {
+	l := localOf(bare, srv.domain)
+	return l != "" && (srv.userCan(l, "create_groups") || srv.can(l, "rooms"))
+}
+
+// myPermsForm: the rights of the community of the one asking, for the applications (disco#info).
+func (srv *Server) myPermsForm(user string) *Elem {
+	var list []string
+	for _, p := range communityPerms {
+		if srv.userCan(user, p) {
+			list = append(list, p)
+		}
+	}
+	return E("x", nsData, "type", "result").Add(
+		dataField("FORM_TYPE", "hidden", "", "urn:xmppchat:my-perms:0"),
+		dataField("perms", "text-single", "Mes droits", strings.Join(list, " ")))
 }
 
 // formMakesChannel: would this configuration form leave the room public and open?

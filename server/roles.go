@@ -10,44 +10,99 @@ package main
 
 import (
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 )
 
+var colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+func removeString(list []string, v string) []string {
+	out := list[:0:0]
+	for _, x := range list {
+		if x != v {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 type ServerRole struct {
 	ID    string   `json:"id"`
 	Name  string   `json:"name"`
+	Color string   `json:"color,omitempty"`
 	Perms []string `json:"perms"`
 }
 
-// rights a role can give (administrators have them all, plus settings, backups, roles).
-var rolePerms = []string{"users", "sessions", "reports", "rooms", "invites", "announce", "files", "emojis", "logs"}
+// rights of administration a group can give (administrators have them all, plus settings,
+// backups, groups). "moderate": moderator in every public room.
+var rolePerms = []string{"moderate", "rooms", "users", "sessions", "reports", "invites", "announce", "files", "emojis", "logs"}
+
+// rights of the community, given to everyone by the group "Tout le monde" (acl.go)
+var communityPerms = []string{"view", "send", "attach", "voice", "speak", "create_rooms", "create_groups"}
+
+const everyoneRole = "everyone"
 
 func (srv *Server) serverRoles() []ServerRole {
 	var out []ServerRole
 	_ = json.Unmarshal([]byte(srv.setting("roles")), &out)
-	return out
+	for _, r := range out {
+		if r.ID == everyoneRole {
+			return out
+		}
+	}
+	// the group of every account, created with the usual rights
+	ev := ServerRole{ID: everyoneRole, Name: "Tout le monde", Perms: []string{"view", "send", "attach", "voice", "speak", "create_groups"}}
+	if srv.setting("room_creation") != "staff" {
+		ev.Perms = append(ev.Perms, "create_rooms")
+	}
+	return append([]ServerRole{ev}, out...)
 }
 
-func (srv *Server) roleMembers() map[string]string {
-	m := map[string]string{}
-	_ = json.Unmarshal([]byte(srv.setting("role_members")), &m)
+// roleMembers: account -> its groups (older servers kept one group per account).
+func (srv *Server) roleMembers() map[string][]string {
+	raw := map[string]json.RawMessage{}
+	_ = json.Unmarshal([]byte(srv.setting("role_members")), &raw)
+	m := map[string][]string{}
+	for u, v := range raw {
+		var list []string
+		if json.Unmarshal(v, &list) != nil {
+			var one string
+			if json.Unmarshal(v, &one) == nil && one != "" {
+				list = []string{one}
+			}
+		}
+		if len(list) > 0 {
+			m[u] = list
+		}
+	}
 	return m
 }
 
-// perms: the rights of an account ("*" for an administrator).
+// userRoles: the groups of an account, "Tout le monde" first.
+func (srv *Server) userRoles(user string) []ServerRole {
+	mine := map[string]bool{everyoneRole: true}
+	for _, id := range srv.roleMembers()[user] {
+		mine[id] = true
+	}
+	var out []ServerRole
+	for _, r := range srv.serverRoles() {
+		if mine[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// perms: the rights of administration of an account ("*" for an administrator).
 func (srv *Server) perms(user string) map[string]bool {
 	if srv.isAdmin(user) {
 		return map[string]bool{"*": true}
 	}
 	out := map[string]bool{}
-	id := srv.roleMembers()[user]
-	if id == "" {
-		return out
-	}
-	for _, r := range srv.serverRoles() {
-		if r.ID == id {
-			for _, p := range r.Perms {
+	for _, r := range srv.userRoles(user) {
+		for _, p := range r.Perms {
+			if contains(rolePerms, p) {
 				out[p] = true
 			}
 		}
@@ -60,20 +115,33 @@ func (srv *Server) can(user, perm string) bool {
 	return p["*"] || (perm != "" && p[perm])
 }
 
-func (srv *Server) roleName(user string) string {
-	id := srv.roleMembers()[user]
-	for _, r := range srv.serverRoles() {
-		if r.ID == id {
-			return r.Name
+// userCan: a right of the community (view, send…), from the groups of the account.
+func (srv *Server) userCan(user, perm string) bool {
+	if user != "" && srv.isAdmin(user) {
+		return true
+	}
+	for _, r := range srv.userRoles(user) {
+		if contains(r.Perms, perm) {
+			return true
 		}
 	}
-	return ""
+	return false
+}
+
+func (srv *Server) roleName(user string) string {
+	var names []string
+	for _, r := range srv.userRoles(user) {
+		if r.ID != everyoneRole {
+			names = append(names, r.Name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // adminIQPerm: the right needed for each request of the administration ("" = administrators only,
 // "any" = anyone with a role).
 var adminIQPerm = map[string]string{
-	"me": "any", "stats": "any", "daily": "any", "settings:get": "any", "verify-user": "users",
+	"me": "any", "stats": "any", "role-move": "", "daily": "any", "settings:get": "any", "verify-user": "users",
 	"users": "users", "create-user": "users", "set-password": "users", "disable-user": "users", "kick-user": "users", "reset-2fa": "users",
 	"sessions": "sessions", "kick-session": "sessions",
 	"reports": "reports", "report-close": "reports",
@@ -123,7 +191,7 @@ func (srv *Server) adminAllowed(user string, q *Elem, typ string) bool {
 func (srv *Server) installRoomModerators() {
 	globalRoomModerator = func(bare string) bool {
 		j := ParseJID(bare)
-		return j.Domain == srv.domain && srv.can(j.Local, "rooms") && !srv.isAdmin(j.Local)
+		return j.Domain == srv.domain && (srv.can(j.Local, "rooms") || srv.can(j.Local, "moderate")) && !srv.isAdmin(j.Local)
 	}
 }
 
@@ -145,10 +213,10 @@ func (srv *Server) handleRolesIQ(s *Session, el, q *Elem, act func(string)) bool
 		var res []*Elem
 		members := srv.roleMembers()
 		for _, r := range srv.serverRoles() {
-			re := E("role", nsAdmin, "id", r.ID, "name", r.Name, "perms", strings.Join(r.Perms, " "))
+			re := E("role", nsAdmin, "id", r.ID, "name", r.Name, "perms", strings.Join(r.Perms, " "), "color", r.Color)
 			var who []string
-			for u, id := range members {
-				if id == r.ID {
+			for u, ids := range members {
+				if contains(ids, r.ID) {
 					who = append(who, u)
 				}
 			}
@@ -156,77 +224,118 @@ func (srv *Server) handleRolesIQ(s *Session, el, q *Elem, act func(string)) bool
 			re.SetAttr("members", strings.Join(who, " "))
 			res = append(res, re)
 		}
-		res = append(res, E("perms", nsAdmin).T(strings.Join(rolePerms, " ")))
+		res = append(res, E("perms", nsAdmin).T(strings.Join(rolePerms, " ")), E("community", nsAdmin).T(strings.Join(communityPerms, " ")))
 		ok(res...)
 	case q.Name == "role-save" && typ == "set":
-		name := trimLen(q.Attr("name"), 40)
+		name := trimLen(strings.TrimSpace(q.Attr("name")), 40)
+		id := q.Attr("id")
 		if name == "" {
-			s.SendElem(withErrorText(stanzaError(el, "modify", "bad-request"), "nom du rôle attendu"))
+			s.SendElem(withErrorText(stanzaError(el, "modify", "bad-request"), "nom du groupe attendu"))
 			return true
 		}
 		var perms []string
 		for _, f := range strings.Fields(q.Attr("perms")) {
-			if contains(rolePerms, f) && !contains(perms, f) {
+			if (contains(rolePerms, f) || contains(communityPerms, f)) && !contains(perms, f) {
 				perms = append(perms, f)
 			}
 		}
+		color := q.Attr("color")
+		if color != "" && !colorRe.MatchString(color) {
+			color = ""
+		}
 		roles := srv.serverRoles()
-		id := q.Attr("id")
 		found := false
 		for i := range roles {
 			if roles[i].ID == id {
-				roles[i].Name, roles[i].Perms, found = name, perms, true
+				if id == everyoneRole { // its rights only: no administration for everybody
+					var keep []string
+					for _, p := range perms {
+						if contains(communityPerms, p) {
+							keep = append(keep, p)
+						}
+					}
+					perms, name = keep, roles[i].Name
+				}
+				roles[i].Name, roles[i].Perms, roles[i].Color, found = name, perms, color, true
 			}
 		}
 		if !found {
 			id = randID()
-			roles = append(roles, ServerRole{ID: id, Name: name, Perms: perms})
+			roles = append(roles, ServerRole{ID: id, Name: name, Perms: perms, Color: color})
 		}
 		srv.saveJSONSetting("roles", roles)
-		act("rôle « " + name + " » : " + strings.Join(perms, ", "))
-		srv.refreshAllRoles()
+		act("groupe « " + name + " » : " + strings.Join(perms, ", "))
+		srv.aclChanged()
 		ok(E("role", nsAdmin, "id", id))
+	case q.Name == "role-move" && typ == "set": // order of the groups (up / down)
+		roles := srv.serverRoles()
+		for i, r := range roles {
+			if r.ID != q.Attr("id") || r.ID == everyoneRole {
+				continue
+			}
+			j := i - 1
+			if q.Attr("dir") == "down" {
+				j = i + 1
+			}
+			if j >= 1 && j < len(roles) {
+				roles[i], roles[j] = roles[j], roles[i]
+				srv.saveJSONSetting("roles", roles)
+			}
+			break
+		}
+		ok()
 	case q.Name == "role-delete" && typ == "set":
 		roles := srv.serverRoles()
 		for i, r := range roles {
-			if r.ID == q.Attr("id") {
+			if r.ID == q.Attr("id") && r.ID != everyoneRole {
 				srv.saveJSONSetting("roles", append(roles[:i:i], roles[i+1:]...))
 				m := srv.roleMembers()
-				for u, id := range m {
-					if id == r.ID {
-						delete(m, u)
-					}
+				for u, ids := range m {
+					m[u] = removeString(ids, r.ID)
 				}
 				srv.saveJSONSetting("role_members", m)
-				act("rôle supprimé : " + r.Name)
+				srv.dropRoleFromACLs(r.ID)
+				act("groupe supprimé : " + r.Name)
 				break
 			}
 		}
-		srv.refreshAllRoles()
+		srv.aclChanged()
 		ok()
 	case q.Name == "role-assign" && typ == "set":
+		// add='1' / add='0' with role: one group; role='' : no group at all
 		name, id := strings.ToLower(q.Attr("name")), q.Attr("role")
 		if srv.store.Users[name] == nil {
 			s.SendElem(withErrorText(stanzaError(el, "cancel", "item-not-found"), "compte inconnu"))
 			return true
 		}
 		m := srv.roleMembers()
-		if id == "" {
+		switch {
+		case id == "":
 			delete(m, name)
-		} else {
+		case id == everyoneRole:
+			s.SendElem(withErrorText(stanzaError(el, "modify", "bad-request"), "tout le monde est déjà dans ce groupe"))
+			return true
+		default:
 			okRole := false
 			for _, r := range srv.serverRoles() {
 				okRole = okRole || r.ID == id
 			}
 			if !okRole {
-				s.SendElem(withErrorText(stanzaError(el, "cancel", "item-not-found"), "rôle inconnu"))
+				s.SendElem(withErrorText(stanzaError(el, "cancel", "item-not-found"), "groupe inconnu"))
 				return true
 			}
-			m[name] = id
+			if q.Attr("add") == "0" {
+				m[name] = removeString(m[name], id)
+			} else if !contains(m[name], id) {
+				m[name] = append(m[name], id)
+			}
+		}
+		if len(m[name]) == 0 {
+			delete(m, name)
 		}
 		srv.saveJSONSetting("role_members", m)
-		act(name + " : rôle « " + map[bool]string{true: "aucun", false: srv.roleName(name)}[id == ""] + " »")
-		srv.refreshAllRoles()
+		act(name + " : groupes « " + map[bool]string{true: "aucun", false: srv.roleName(name)}[len(m[name]) == 0] + " »")
+		srv.aclChanged()
 		ok()
 	default:
 		return false

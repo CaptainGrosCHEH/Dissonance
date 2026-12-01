@@ -80,6 +80,10 @@ type Room struct {
 	Pins    []string         `json:"pins,omitempty"`
 	Polls   map[string]*Poll `json:"polls,omitempty"`
 	History []ArchivedMsg    `json:"history,omitempty"`
+	// public rooms: people who took part, also when they are not connected (participants.go)
+	Seen map[string]*SeenEntry `json:"seen,omitempty"`
+	// permissions of the room, group by group (acl.go)
+	ACL ACL `json:"acl,omitempty"`
 
 	occupants map[string]*Occupant
 	reads     map[string]string // last message seen (stanza-id) by bare JID; in memory only
@@ -182,10 +186,10 @@ func (r *Room) canSpeak(bare string) bool {
 // canSpeakIn: canSpeak, plus the people given the floor in a stage room. Called with srv.mu held.
 func (srv *Server) canSpeakIn(r *Room, bare string) bool {
 	if r.canSpeak(bare) {
-		return true
+		return srv.roomCan(r, bare, "speak")
 	}
 	role := r.roleOf(bare)
-	return r.Config.VoiceSpeak == "stage" && role != "visitor" && role != "none" && srv.relay != nil && srv.relay.isSpeaker(srv.roomJID(r), bare)
+	return r.Config.VoiceSpeak == "stage" && role != "visitor" && role != "none" && srv.relay != nil && srv.relay.isSpeaker(srv.roomJID(r), bare) && srv.roomCan(r, bare, "speak")
 }
 
 func voiceSpeakValue(v string) string {
@@ -275,6 +279,14 @@ func (srv *Server) handleMUC(s *Session, el *Elem) {
 }
 
 func (srv *Server) mucServiceIQ(s *Session, el *Elem) {
+	if len(el.Children) > 0 && el.Children[0].NS == nsACL && (el.Attr("type") == "get" || el.Attr("type") == "set") {
+		srv.categoryACLIQ(s, el, el.Children[0])
+		return
+	}
+	if len(el.Children) > 0 && el.Children[0].NS == nsRoomsChanged && (el.Attr("type") == "get" || el.Attr("type") == "set") {
+		srv.categoriesIQ(s, el, el.Children[0])
+		return
+	}
 	if el.Attr("type") != "get" || len(el.Children) == 0 {
 		if t := el.Attr("type"); t == "get" || t == "set" {
 			s.SendElem(stanzaError(el, "cancel", "service-unavailable"))
@@ -293,7 +305,7 @@ func (srv *Server) mucServiceIQ(s *Session, el *Elem) {
 		items := E("query", nsDiscoT)
 		names := make([]string, 0)
 		for n, r := range srv.store.Rooms {
-			if r.Config.Public && !r.Config.MembersOnly {
+			if r.Config.Public && !r.Config.MembersOnly && srv.roomCan(r, s.bare(), "view") {
 				names = append(names, n)
 			}
 		}
@@ -400,9 +412,13 @@ func (srv *Server) mucPresence(s *Session, el *Elem, to JID, room *Room) {
 			s.SendElem(mucErr(roomJ, el, "modify", "jid-malformed"))
 			return
 		}
+		if !srv.mayCreateChannel(s.bare()) && !srv.mayCreateGroup(s.bare()) {
+			s.SendElem(withErrorText(mucErr(roomJ, el, "auth", "forbidden"), "Vous n’avez pas la permission de créer des salons ni des groupes."))
+			return
+		}
 		room = &Room{Name: to.Local, Config: RoomConfig{Name: to.Local, Public: true, AllowInvites: true, ChangeSubject: true},
 			Affiliations: map[string]string{s.bare(): "owner"}}
-		if !srv.mayCreateChannel(s.bare()) { // only the staff creates public rooms: this one starts as a private group
+		if !srv.mayCreateChannel(s.bare()) { // no right to create public rooms: this one starts as a private group
 			room.Config.Public, room.Config.MembersOnly = false, true
 		}
 		room.init()
@@ -421,6 +437,10 @@ func (srv *Server) mucPresence(s *Session, el *Elem, to JID, room *Room) {
 	a := room.aff(s.bare())
 	if a == "outcast" {
 		s.SendElem(mucErr(roomJ, el, "auth", "forbidden"))
+		return
+	}
+	if !created && !srv.roomCan(room, s.bare(), "view") { // permissions (acl.go)
+		s.SendElem(withErrorText(mucErr(roomJ, el, "auth", "forbidden"), "Vous n’avez pas accès à ce salon."))
 		return
 	}
 	if room.Config.MembersOnly && a == "none" {
@@ -442,6 +462,7 @@ func (srv *Server) mucPresence(s *Session, el *Elem, to JID, room *Room) {
 	if newOcc {
 		o = &Occupant{Nick: nick, Bare: s.bare(), Role: room.roleOf(s.bare()), Sessions: map[string]*Session{}}
 		room.occupants[nick] = o
+		srv.noteSeen(room, o.Bare, nick, false)
 	}
 	o.Sessions[s.full()] = s
 	o.Pres = el.Copy()
@@ -515,6 +536,7 @@ func (srv *Server) changeNick(s *Session, el *Elem, room *Room, o *Occupant, nic
 	o.Nick = nick
 	o.Pres = el.Copy()
 	room.occupants[nick] = o
+	srv.noteSeen(room, o.Bare, nick, false)
 	srv.broadcastOccupant(room, o, false, nil, "")
 }
 
@@ -528,6 +550,11 @@ func (srv *Server) leaveRoom(room *Room, o *Occupant, s *Session, codes []string
 		}
 	}
 	delete(room.occupants, o.Nick)
+	if contains(codes, "307") || contains(codes, "301") { // kicked or banned: no longer listed
+		srv.forgetSeen(room, o.Bare)
+	} else {
+		srv.noteSeen(room, o.Bare, o.Nick, true)
+	}
 	for _, other := range room.sortedOccupants() {
 		for _, sess := range other.Sessions {
 			sess.SendElem(srv.occupantPresence(room, o, sess, true, codes, ""))
@@ -643,6 +670,17 @@ func (srv *Server) mucMessage(s *Session, el *Elem, to JID, room *Room) {
 		if n := room.Config.SlowMode; n > 0 && o.Role != "moderator" && el.Child("body", nsClient) != nil && el.Child("replace", nsCorrect) == nil && el.Child("retract", nsRetract) == nil {
 			if !srv.limits.allow("slow:"+room.Name+":"+o.Bare, 1, time.Duration(n)*time.Second) {
 				s.SendElem(withErrorText(mucErr(roomJ, el, "wait", "policy-violation"), fmt.Sprintf("Mode lent : un message toutes les %d secondes.", n)))
+				return
+			}
+		}
+		// permissions (acl.go)
+		if el.Child("body", nsClient) != nil && el.Child("retract", nsRetract) == nil {
+			if !srv.roomCan(room, o.Bare, "send") {
+				s.SendElem(withErrorText(mucErr(roomJ, el, "auth", "forbidden"), "Vous n’avez pas la permission d’écrire dans ce salon."))
+				return
+			}
+			if el.Child("x", "jabber:x:oob") != nil && !srv.roomCan(room, o.Bare, "attach") {
+				s.SendElem(withErrorText(mucErr(roomJ, el, "auth", "forbidden"), "Vous n’avez pas la permission d’envoyer des fichiers dans ce salon."))
 				return
 			}
 		}
@@ -800,7 +838,11 @@ func (srv *Server) mucIQ(s *Session, el *Elem, to JID, room *Room) {
 	occ := room.occupantOf(s.full())
 	switch {
 	case q.NS == nsDiscoI && typ == "get":
-		s.SendElem(iqResult(el, roomJ).Add(srv.roomInfo(room)))
+		info := srv.roomInfo(room)
+		if x := info.Child("x", nsData); x != nil { // the rights of the one asking (acl.go)
+			x.Add(dataField("x-dissonance#perms", "text-single", "Mes droits", srv.roomPermsOf(room, s.bare())))
+		}
+		s.SendElem(iqResult(el, roomJ).Add(info))
 	case q.NS == nsDiscoT && typ == "get":
 		s.SendElem(iqResult(el, roomJ).Add(E("query", nsDiscoT)))
 	case q.NS == nsPing && typ == "get":
@@ -851,11 +893,15 @@ func (srv *Server) mucIQ(s *Session, el *Elem, to JID, room *Room) {
 		}
 		if x := q.Child("x", nsData); x != nil && x.Attr("type") == "submit" {
 			wasPublic := room.Config.Public && !room.Config.MembersOnly
+			if wasPublic && !formMakesChannel(room.Config, x) && !srv.mayCreateGroup(s.bare()) {
+				s.SendElem(withErrorText(mucErr(roomJ, el, "auth", "forbidden"), "Vous n’avez pas la permission de créer des groupes privés."))
+				return
+			}
 			if !wasPublic && formMakesChannel(room.Config, x) && !srv.mayCreateChannel(s.bare()) {
 				if len(room.History) == 0 && len(room.occupants) <= 1 { // just created for this: nothing left behind
 					srv.destroyRoom(room, "")
 				}
-				s.SendElem(withErrorText(mucErr(roomJ, el, "cancel", "not-allowed"), "Seuls les administrateurs et les modérateurs peuvent créer des salons publics : vous pouvez créer un groupe privé."))
+				s.SendElem(withErrorText(mucErr(roomJ, el, "cancel", "not-allowed"), "Vous n’avez pas la permission de créer des salons publics : vous pouvez créer un groupe privé."))
 				return
 			}
 			srv.applyRoomConfig(room, x)
@@ -864,6 +910,14 @@ func (srv *Server) mucIQ(s *Session, el *Elem, to JID, room *Room) {
 			}
 		}
 		s.SendElem(iqResult(el, roomJ))
+	case q.NS == nsACL:
+		srv.roomACLIQ(s, el, q, room)
+	case q.NS == nsRoomPeople:
+		var me *Occupant
+		if mine := room.occupantsOfBare(s.bare()); len(mine) > 0 {
+			me = mine[0]
+		}
+		srv.participantsIQ(s, el, q, room, me)
 	case q.NS == nsGroupCall:
 		srv.groupCallIQ(s, el, room, occ, q)
 	case q.NS == nsPins:

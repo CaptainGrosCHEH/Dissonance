@@ -25,7 +25,7 @@ export interface AdminReport {
   status: string; handled: string; text: string; body: string;
 }
 export interface AdminInvite { token: string; created: string; by: string; note: string; uses: number; expires: string; used: string[]; url: string }
-export interface AdminRole { id: string; name: string; perms: string[]; members: string[] }
+export interface AdminRole { id: string; name: string; color: string; perms: string[]; members: string[] }
 export interface AdminUsage { user: string; bytes: number; files: number; quota: number }
 export interface AdminFile { id: string; user: string; name: string; type: string; size: number; created: string; url: string }
 export interface DailyStat { date: string; messages: number; logins: number; registrations: number }
@@ -175,22 +175,26 @@ export class AdminClient {
     const p = child(await this.call('get', 'me'), 'perms', ADMIN_NS);
     return { admin: p?.getAttribute('admin') === '1', role: p?.getAttribute('role') ?? '', perms: (p?.textContent ?? '').split(' ').filter(Boolean) };
   }
-  async roles(): Promise<{ roles: AdminRole[]; perms: string[] }> {
+  async roles(): Promise<{ roles: AdminRole[]; perms: string[]; community: string[] }> {
     const el = await this.call('get', 'roles');
     return {
-      roles: childrenOf(el, 'role').map((r) => ({ id: r.getAttribute('id') ?? '', name: r.getAttribute('name') ?? '', perms: (r.getAttribute('perms') ?? '').split(' ').filter(Boolean), members: (r.getAttribute('members') ?? '').split(' ').filter(Boolean) })),
+      roles: childrenOf(el, 'role').map((r) => ({ id: r.getAttribute('id') ?? '', name: r.getAttribute('name') ?? '', color: r.getAttribute('color') ?? '', perms: (r.getAttribute('perms') ?? '').split(' ').filter(Boolean), members: (r.getAttribute('members') ?? '').split(' ').filter(Boolean) })),
       perms: (childText(el, 'perms') ?? '').split(' ').filter(Boolean),
+      community: (childText(el, 'community') ?? '').split(' ').filter(Boolean),
     };
   }
-  saveRole(role: { id?: string; name: string; perms: string[] }) {
-    return this.call('set', 'role-save', { id: role.id || undefined, name: role.name, perms: role.perms.join(' ') });
+  saveRole(role: { id?: string; name: string; perms: string[]; color?: string }) {
+    return this.call('set', 'role-save', { id: role.id || undefined, name: role.name, perms: role.perms.join(' '), color: role.color || undefined });
+  }
+  moveRole(id: string, dir: 'up' | 'down') {
+    return this.call('set', 'role-move', { id, dir });
   }
   deleteRole(id: string) {
     return this.call('set', 'role-delete', { id });
   }
-  /** role '' = none */
-  assignRole(name: string, role: string) {
-    return this.call('set', 'role-assign', { name, role });
+  /** add or remove one group; role '' = no group at all */
+  assignRole(name: string, role: string, add = true) {
+    return this.call('set', 'role-assign', { name, role, add: add ? '1' : '0' });
   }
 
   /** Confirms the e-mail address of an account by hand. */

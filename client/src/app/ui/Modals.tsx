@@ -8,6 +8,7 @@ import { SecurityModal } from './Security';
 import { VoiceSettings } from './VoiceSettings';
 import { N_, t } from '../i18n';
 import { RoomWebhooks } from './Bots';
+import { CategoryPermissions, PermissionsEditor } from './Permissions';
 
 const close = () => {
   store.modal = null;
@@ -45,8 +46,8 @@ function CreateMenu() {
             <button className="choice" onClick={() => go('channel', 'text')}><Icon name="hash" size={28} /><span><b>{t("Nouveau salon")}</b><br /><span className="muted">{t("Salon textuel ouvert à tous")}</span></span></button>
             <button className="choice" onClick={() => go('channel', 'voice')}><Icon name="speaker" size={28} /><span><b>{t("Nouveau salon vocal")}</b><br /><span className="muted">{t("Un clic pour rejoindre et parler, en un clic")}</span></span></button>
           </>
-        ) : <p className="muted small">{t("Sur ce serveur, seuls les administrateurs et les modérateurs créent les salons publics.")}</p>}
-        <button className="choice" onClick={() => go('group')}><Icon name="users" size={28} /><span><b>{t("Nouveau groupe privé")}</b><br /><span className="muted">{t("Sur invitation, pour tes amis")}</span></span></button>
+        ) : <p className="muted small">{t("Vos groupes ne permettent pas de créer des salons publics.")}</p>}
+        {store.canCreateGroups ? <button className="choice" onClick={() => go('group')}><Icon name="users" size={28} /><span><b>{t("Nouveau groupe privé")}</b><br /><span className="muted">{t("Sur invitation, pour tes amis")}</span></span></button> : null}
         <button className="choice" onClick={() => go('join')}><Icon name="compass" size={28} /><span><b>{t("Rejoindre par adresse")}</b><br /><span className="muted">salon@conference.exemple.fr</span></span></button>
       </div>
     </Modal>
@@ -72,7 +73,9 @@ function AddContact() {
 function NewChannel({ kind }: { kind?: string }) {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
-  const [voice, setVoice] = useState(kind === 'voice');
+  const [voice, setVoice] = useState(kind?.split(':')[0] === 'voice');
+  const [category, setCategory] = useState(kind?.includes(':') ? kind.slice(kind.indexOf(':') + 1) : '');
+  const cats = [...new Set([...store.categories, ...store.channelEntries().map((r) => r.category).filter(Boolean)])];
   const { busy, err, run } = useAsync();
   const choice = (v: boolean, icon: string, label: string, sub: string) => (
     <label className={'type-choice' + (voice === v ? ' on' : '')}>
@@ -84,7 +87,7 @@ function NewChannel({ kind }: { kind?: string }) {
   return (
     <Modal title={t("Créer un salon")} onClose={close}>
       <form onSubmit={(e: Event) => (e.preventDefault(), void run(async () => {
-        await store.createChannel(name.trim(), desc.trim(), voice);
+        await store.createChannel(name.trim(), desc.trim(), voice, category);
         store.section = 'channels';
       }))}>
         <div className="type-choices" role="radiogroup" aria-label={t("Type de salon")}>
@@ -93,6 +96,13 @@ function NewChannel({ kind }: { kind?: string }) {
         </div>
         <label>{t("Nom du salon")}<input name="name" required maxLength={60} value={name} onInput={(e: any) => setName(e.target.value)} placeholder={voice ? t("Salon vocal") : t("général")} autoFocus /></label>
         <label>{t("Description")}<input name="desc" value={desc} onInput={(e: any) => setDesc(e.target.value)} placeholder={t("De quoi parle-t-on ici ?")} /></label>
+        {cats.length ? (
+          <label>{t("Catégorie")}<select name="category" value={category} onChange={(e: any) => setCategory(e.target.value)}>
+              <option value="">{t("aucune")}</option>
+              {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        ) : null}
         {err ? <div className="error">{err}</div> : null}
         <div className="modal-foot"><button type="button" className="secondary" onClick={close}>{t("Annuler")}</button><button className="primary" disabled={busy}>{t("Créer")}</button></div>
       </form>
@@ -247,7 +257,7 @@ function RoomSettings({ jid }: { jid: string }) {
   }, [jid, owner]);
   const [subject, setSubject] = useState(room?.subject ?? '');
   return (
-    <Modal title={t("Paramètres — {0}", { 0: room?.name ?? localPart(jid) })} onClose={close}>
+    <Modal title={t("Paramètres — {0}", { 0: room?.name ?? localPart(jid) })} onClose={close} wide>
       <form onSubmit={(e: Event) => (e.preventDefault(), void run(async () => {
         if (subject !== (room?.subject ?? '')) store.muc.setSubject(jid, subject);
         if (owner && cfg) {
@@ -265,7 +275,7 @@ function RoomSettings({ jid }: { jid: string }) {
             {cfg.membersOnly ? <label className="check"><input type="checkbox" checked={cfg.allowInvites} onChange={(e: any) => setCfg({ ...cfg, allowInvites: e.target.checked })} />{" "}{t("Les membres peuvent inviter")}</label> : null}
             {!cfg.membersOnly ? (
               <label>{t("Catégorie (regroupe les salons dans la liste)")}<input name="category" list="room-categories" value={cfg.category ?? ''} onInput={(e: any) => setCfg({ ...cfg, category: e.target.value })} placeholder={t("ex. Jeux, Projets…")} maxLength={40} />
-                <datalist id="room-categories">{[...new Set([...store.rooms.values()].map((r) => r.category).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>
+                <datalist id="room-categories">{[...new Set([...store.categories, ...[...store.rooms.values()].map((r) => r.category).filter(Boolean)])].map((c) => <option key={c} value={c} />)}</datalist>
               </label>
             ) : null}
             {!cfg.membersOnly ? <label className="check"><input type="checkbox" name="moderated" checked={!!cfg.moderated} onChange={(e: any) => setCfg({ ...cfg, moderated: e.target.checked })} />{" "}{t("Seuls les membres et modérateurs écrivent (les autres lisent)")}</label> : null}
@@ -284,12 +294,21 @@ function RoomSettings({ jid }: { jid: string }) {
           </>
         ) : null}
         <p className="muted small">{t("Adresse : {jid}", { jid })}</p>
+        {room && !room.membersOnly && !store.isRemoteRoom(jid) && (room.affiliation === 'owner' || room.affiliation === 'admin' || store.canManageRooms) ? (
+          <details className="perm-section">
+            <summary>{t("Permissions")}</summary>
+            <PermissionsEditor target={{ room: jid }} onSaved={() => void store.refreshRoomInfo(jid)} />
+          </details>
+        ) : null}
         {room && (room.affiliation === 'owner' || room.affiliation === 'admin') ? <RoomWebhooks room={jid} /> : null}
         {err ? <div className="error">{err}</div> : null}
         <div className="modal-foot">
           <button type="button" className="danger-btn" onClick={() => (close(), void store.leaveRoom(jid))}>{t("Quitter")}</button>
-          {owner ? <button type="button" className="danger-btn" onClick={() => {
-            if (confirmDelete(room?.name ?? jid)) void store.muc.destroy(jid).then(() => close()).catch((e) => store.toast(t("Suppression impossible : ") + (e?.condition ?? e)));
+          {owner || (store.canManageRooms && !store.isRemoteRoom(jid)) ? <button type="button" className="danger-btn" onClick={() => {
+            if (!confirmDelete(room?.name ?? jid)) return;
+            // owner: the room itself; administrators and moderators: through the administration
+            const del = owner ? store.muc.destroy(jid) : store.admin.deleteRoom(jid.split('@')[0]!);
+            void del.then(() => (close(), store.forgetRoom(jid), void store.syncPublicRooms())).catch((e: any) => store.toast(t("Suppression impossible : ") + (e?.text ?? e?.condition ?? e)));
           }}>{t("Supprimer")}</button> : null}
           <button className="primary" disabled={busy}>{t("Enregistrer")}</button>
         </div>
@@ -496,6 +515,7 @@ export function Modals() {
     case 'create': return <CreateMenu />;
     case 'contact': return <AddContact />;
     case 'channel': return <NewChannel kind={m.data} />;
+    case 'categoryPerms': return <CategoryPermissions category={m.data} />;
     case 'group': return <NewGroup />;
     case 'invite': return <NewGroup room={m.data} />;
     case 'join': return <JoinRoom />;

@@ -1,0 +1,14 @@
+name: Proposer une fonction
+description: Une idée d'amélioration
+labels: [amélioration]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: Besoin, description: "Quel problème cela résout-il ? Pour qui ?" }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: Proposition }
+  - type: textarea
+    id: xmpp
+    attributes: { label: Standard XMPP concerné, description: "XEP existante, compatibilité avec d'autres clients (facultatif)" }

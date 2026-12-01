@@ -126,7 +126,7 @@ test('changer de salon vocal déplace l’utilisateur, se déconnecter le retire
   await bob.locator('.voice-panel').getByRole('button', { name: 'Quitter le vocal' }).click();
 });
 
-test('nouveaux salons visibles automatiquement ; quitter un salon le masque, Explorer le ramène', async () => {
+test('nouveaux salons visibles automatiquement ; un salon quitté reste dans la liste, en grisé', async () => {
   // a text channel created by alice appears in bob's list without doing anything
   await alice.getByRole('button', { name: 'Nouveau salon textuel' }).click();
   assert.equal(await alice.locator('.type-choice.on input').getAttribute('value'), 'text');
@@ -140,23 +140,24 @@ test('nouveaux salons visibles automatiquement ; quitter un salon le masque, Exp
   await bob.locator('[data-category=text] .conv-item.unread', { hasText: 'Annonces' }).waitFor({ timeout: 8000 });
   await shot(bob, 'vocal-5-salons-automatiques');
 
-  // bob leaves it: it stays hidden, even after the next automatic refresh and a reload
+  // bob leaves it: it stays listed but not joined (greyed), even after a refresh and a reload
   await annonces.click();
   const jid = (await bob.evaluate(() => window.xmppChatStore.active)).slice(5);
   await bob.evaluate((j) => window.xmppChatStore.leaveRoom(j), jid);
   await bob.evaluate(() => window.xmppChatStore.syncPublicRooms());
-  assert.equal(await annonces.count(), 0);
+  const greyed = bob.locator('[data-category=text] .not-joined .conv-item', { hasText: 'Annonces' });
+  await greyed.waitFor();
   await bob.reload();
   await bob.waitForSelector('.app');
   await bob.getByRole('button', { name: 'Salons', exact: true }).click();
   await bob.locator(`[data-voice="${vocal}"]`).waitFor({ timeout: 10000 });
   await sleep(500);
-  assert.equal(await annonces.count(), 0);
-  // the directory brings it back
-  await bob.getByRole('button', { name: 'Explorer les salons publics' }).click();
-  await bob.locator('.room-card', { hasText: 'Annonces' }).getByRole('button', { name: 'Rejoindre' }).click();
-  await bob.getByRole('button', { name: 'Salons', exact: true }).click();
-  await annonces.waitFor();
+  await greyed.waitFor();
+  assert.equal(await bob.evaluate((j) => !!window.xmppChatStore.rooms.get(j)?.joined, jid), false);
+  // one click to come back
+  await greyed.click();
+  await bob.waitForFunction((j) => window.xmppChatStore.rooms.get(j)?.joined, jid);
+  await bob.locator('[data-category=text] .conv-item', { hasText: 'Annonces' }).first().waitFor();
 });
 
 test('le type « vocal » est conservé au redémarrage du serveur', async () => {

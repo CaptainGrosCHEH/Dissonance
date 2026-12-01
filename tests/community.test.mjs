@@ -107,14 +107,14 @@ test('salon : vu par, épinglé, fil de discussion, sondage', async () => {
 
 test('rôle serveur : modérateur avec une partie des droits', async () => {
   await alice.getByRole('button', { name: 'Administration du serveur' }).click();
-  await nav(alice, 'Rôles');
-  await alice.getByRole('button', { name: 'Nouveau rôle' }).click();
+  await nav(alice, 'Groupes et permissions');
+  await alice.getByRole('button', { name: 'Nouveau groupe' }).click();
   await alice.fill('input[name=role-name]', 'Modération');
   await alice.locator('input[name=perm-reports]').check();
   await alice.locator('input[name=perm-rooms]').check();
   await alice.getByRole('button', { name: 'Enregistrer' }).click();
   await alice.locator('.role-card[data-role="Modération"]').waitFor();
-  await alice.getByLabel('Donner le rôle Modération à').fill('bob');
+  await alice.getByLabel('Ajouter au groupe Modération').fill('bob');
   await alice.locator('.role-card[data-role="Modération"]').getByRole('button', { name: 'Ajouter' }).click();
   await alice.locator('.role-card .tag', { hasText: 'bob' }).waitFor();
   await bob.reload();

@@ -83,19 +83,24 @@ test('identité du serveur : nom et icône dans la barre et dans Explorer', asyn
 });
 
 test('salons publics réservés aux administrateurs et modérateurs', async () => {
-  await alice.evaluate(() => window.xmppChatStore.admin.saveSettings({ extra: { room_creation: 'staff' } }));
+  // the group "Tout le monde" no longer gives the right to create public rooms
+  await alice.evaluate(async () => {
+    const { roles } = await window.xmppChatStore.admin.roles();
+    const ev = roles.find((r) => r.id === 'everyone');
+    await window.xmppChatStore.admin.saveRole({ ...ev, perms: ev.perms.filter((p) => p !== 'create_rooms') });
+  });
   await bob.reload();
   await bob.waitForSelector('.app');
   await bob.getByRole('button', { name: 'Salons', exact: true }).first().click().catch(() => {});
   await bob.locator('[data-category=text]').waitFor();
   assert.equal(await bob.getByRole('button', { name: 'Nouveau salon textuel' }).count(), 0);
   await bob.getByRole('button', { name: 'Créer ou rejoindre' }).click();
-  await bob.getByText('seuls les administrateurs et les modérateurs créent les salons publics').waitFor();
+  await bob.getByText('Vos groupes ne permettent pas de créer des salons publics.').waitFor();
   assert.equal(await bob.getByRole('button', { name: /Nouveau salon vocal/ }).count(), 0);
   await bob.keyboard.press('Escape');
   // the server refuses too, and leaves nothing behind
   const err = await bob.evaluate(() => window.xmppChatStore.createChannel('Pirate', '').then(() => 'ok', (e) => e.text || e.condition));
-  assert.match(err, /administrateurs et les modérateurs/);
+  assert.match(err, /permission de créer des salons publics/);
   const dir = await bob.evaluate(() => window.xmppChatStore.muc.listPublicRooms());
   assert.ok(!dir.some((r) => r.name === 'Pirate'));
   // private groups stay possible

@@ -427,6 +427,13 @@ function Composer({ c, placeholder, thread }: { c: Conversation; placeholder: st
       void store.sendFiles(c.key, files);
     }
   };
+  if (c.kind === 'room' && !store.roomCan(c.jid, 'send')) {
+    return (
+      <div className="composer-wrap">
+        <div className="composer readonly" role="status"><Icon name="ban" size={18} /> {t("Vous n’avez pas la permission d’écrire dans ce salon.")}</div>
+      </div>
+    );
+  }
   if (visitor) {
     const meta = store.rooms.get(c.jid);
     return (
@@ -474,7 +481,7 @@ function Composer({ c, placeholder, thread }: { c: Conversation; placeholder: st
         </div>
       ) : null}
       <div className="composer">
-        <button className="icon-btn" onClick={() => fileRef.current?.click()} aria-label={t("Joindre un fichier")} title={t("Joindre un fichier")}><Icon name="clip" /></button>
+        {c.kind !== 'room' || store.roomCan(c.jid, 'attach') ? <button className="icon-btn" onClick={() => fileRef.current?.click()} aria-label={t("Joindre un fichier")} title={t("Joindre un fichier")}><Icon name="clip" /></button> : null}
         <input ref={fileRef} type="file" multiple hidden onChange={(e: any) => {
           void store.sendFiles(c.key, [...e.target.files]);
           e.target.value = '';

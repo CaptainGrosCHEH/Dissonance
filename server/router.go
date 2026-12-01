@@ -341,7 +341,7 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 			if len(srv.perms(s.user)) > 0 {
 				res.Add(E("feature", nsDiscoI, "var", nsAdmin)) // administrator, or a server role
 			}
-			res.Add(srv.serverInfoForm())
+			res.Add(srv.serverInfoForm(), srv.myPermsForm(s.user))
 		}
 		s.SendElem(iqResult(el, from).Add(res))
 	case q.NS == nsDiscoT && typ == "get":

@@ -18,7 +18,7 @@ export const ADMIN_PAGES: { id: AdminPage; label: string; icon: string; group: s
   { id: 'rooms', label: N_("Salons et groupes"), icon: 'hash', group: N_("Communauté"), perm: 'rooms' },
   { id: 'invites', label: N_("Invitations"), icon: 'plus', group: N_("Communauté"), perm: 'invites' },
   { id: 'announce', label: N_("Annonce"), icon: 'bell', group: N_("Communauté"), perm: 'announce' },
-  { id: 'roles', label: N_("Rôles"), icon: 'key', group: N_("Configuration"), perm: '*' },
+  { id: 'roles', label: N_("Groupes et permissions"), icon: 'key', group: N_("Configuration"), perm: '*' },
   { id: 'security', label: N_("Sécurité et anti-abus"), icon: 'shield', group: N_("Configuration"), perm: '*' },
   { id: 'automod', label: N_("Modération automatique"), icon: 'flag', group: N_("Configuration"), perm: '*' },
   { id: 'bots', label: N_("Bots et webhooks"), icon: 'plus', group: N_("Configuration"), perm: '*' },
@@ -34,48 +34,79 @@ export const ADMIN_PAGES: { id: AdminPage; label: string; icon: string; group: s
 const pageAllowed = (p: { perm: string }) => (p.perm === '*' ? store.adminPerms.has('*') : store.can(p.perm));
 
 const PERM_LABELS: Record<string, string> = {
+  // community
+  view: N_("Voir les salons"), send: N_("Écrire dans les salons"), attach: N_("Envoyer des fichiers"), voice: N_("Rejoindre les vocaux"), speak: N_("Parler dans les vocaux"),
+  create_rooms: N_("Créer des salons publics"), create_groups: N_("Créer des groupes privés"),
+  // administration
+  moderate: N_("Modérer tous les salons publics (supprimer des messages, exclure, rendre muet)"),
+  rooms: N_("Gérer les salons (créer, modifier, supprimer, catégories, permissions) et les modérer"),
   users: N_("Comptes (créer, mot de passe, suspendre, déconnecter)"), sessions: N_("Connexions (voir, déconnecter, bannir une IP)"),
-  reports: N_("Signalements (traiter, supprimer un message)"), rooms: N_("Salons (gérer tous les salons, modérer partout sauf les groupes privés)"),
+  reports: N_("Signalements (traiter, supprimer un message)"),
   invites: N_("Invitations"), announce: N_("Annonces"), files: N_("Fichiers (quotas, suppression)"), emojis: N_("Émojis, autocollants, GIF"), logs: N_("Journaux (serveur et audit)"),
 };
+const permShort = (p: string) => (PERM_LABELS[p] ? t(PERM_LABELS[p]).split(' (')[0] : p);
+
+type RoleEdit = { id?: string; name: string; color: string; perms: string[] };
 
 function Roles() {
   const { data, err, reload } = useLoad(() => store.admin.roles());
-  const [edit, setEdit] = useState<{ id?: string; name: string; perms: string[] } | null>(null);
+  const [edit, setEdit] = useState<RoleEdit | null>(null);
   const [who, setWho] = useState<Record<string, string>>({});
   const act = async (fn: () => Promise<any>, ok: string) => (await run(fn, ok)) && reload();
+  const roles = data?.roles ?? [];
+  const checks = (list: string[]) => list.map((p) => (
+    <label key={p} className="check"><input type="checkbox" name={'perm-' + p} checked={!!edit?.perms.includes(p)} onChange={(e: any) => edit && setEdit({ ...edit, perms: e.target.checked ? [...edit.perms, p] : edit.perms.filter((x) => x !== p) })} /> {PERM_LABELS[p] ? t(PERM_LABELS[p]) : p}</label>
+  ));
+  const editor = edit ? (
+    <form className="admin-form role-edit" onSubmit={(e: Event) => (e.preventDefault(), void act(() => store.admin.saveRole(edit), t("Groupe enregistré")).then(() => setEdit(null)))}>
+      {edit.id === 'everyone' ? <h3>{t("Tout le monde")}</h3> : (
+        <div className="row-2">
+          <label>{t("Nom du groupe")}<input name="role-name" value={edit.name} onInput={(e: any) => setEdit({ ...edit, name: e.target.value })} required maxLength={40} autoFocus /></label>
+          <label>{t("Couleur")}<input type="color" name="role-color" value={edit.color || '#17a58c'} onInput={(e: any) => setEdit({ ...edit, color: e.target.value })} /></label>
+        </div>
+      )}
+      <fieldset className="radio-list">
+        <legend>{t("Communauté")}</legend>
+        {checks(data?.community ?? [])}
+      </fieldset>
+      {edit.id !== 'everyone' ? (
+        <fieldset className="radio-list">
+          <legend>{t("Administration")}</legend>
+          {checks(data?.perms ?? [])}
+        </fieldset>
+      ) : <p className="muted small">{t("Tous les comptes ont ces droits (et les personnes des autres serveurs, dans vos salons). Pour en retirer à certains, enlevez-les ici et donnez-les à un groupe ; pour un salon ou une catégorie, utilisez leurs permissions.")}</p>}
+      <div className="modal-foot"><button type="button" className="secondary" onClick={() => setEdit(null)}>{t("Annuler")}</button><button className="primary">{t("Enregistrer")}</button></div>
+    </form>
+  ) : null;
   return (
     <>
-      <p className="muted">{t("Un rôle donne une partie des droits d’administration (les administrateurs ont tous les droits). Les personnes concernées voient la section Administration limitée à leurs droits.")}</p>
+      <p className="muted">{t("Les groupes donnent des droits aux comptes : ceux de la communauté (voir, écrire, parler…) et, si besoin, une partie de l’administration. Un compte peut être dans plusieurs groupes : il a tous leurs droits. Chaque catégorie et chaque salon peut ensuite autoriser ou refuser un droit à un groupe (menu ⋯ d’une catégorie, ou Paramètres du salon → Permissions).")}</p>
       {err ? <p className="error">{err}</p> : null}
-      {data?.roles.map((r) => (
+      {roles.map((r, i) => (
         <div key={r.id} className="role-card" data-role={r.name}>
           <div className="pack-head">
-            <b>{r.name}</b><span className="muted small">{r.perms.map((p) => (PERM_LABELS[p] ? t(PERM_LABELS[p]).split(' (')[0] : p)).join(', ') || t("aucun droit")}</span>
-            <button className="small-btn" onClick={() => setEdit({ id: r.id, name: r.name, perms: r.perms })}>{t("Modifier")}</button>
-            <button className="small-btn danger-btn" onClick={() => confirm(t("Supprimer le rôle « {name} » ?", { name: r.name })) && void act(() => store.admin.deleteRole(r.id), t("Rôle supprimé"))}>{t("Supprimer")}</button>
+            <span className="role-dot" style={{ background: r.color || 'var(--muted)' }} />
+            <b>{r.id === 'everyone' ? t("Tout le monde") : r.name}</b>
+            <span className="muted small">{r.perms.map(permShort).join(', ') || t("aucun droit")}</span>
+            {r.id !== 'everyone' && i > 1 ? <button className="icon-btn small" title={t("Monter")} aria-label={t("Monter {name}", { name: r.name })} onClick={() => void act(() => store.admin.moveRole(r.id, 'up'), t("Ordre changé"))}>↑</button> : null}
+            {r.id !== 'everyone' && i < roles.length - 1 ? <button className="icon-btn small" title={t("Descendre")} aria-label={t("Descendre {name}", { name: r.name })} onClick={() => void act(() => store.admin.moveRole(r.id, 'down'), t("Ordre changé"))}>↓</button> : null}
+            <button className="small-btn" onClick={() => setEdit({ id: r.id, name: r.name, color: r.color, perms: r.perms })}>{t("Modifier")}</button>
+            {r.id !== 'everyone' ? <button className="small-btn danger-btn" onClick={() => confirm(t("Supprimer le groupe « {name} » ? Ses membres perdent les droits qu’il donnait.", { name: r.name })) && void act(() => store.admin.deleteRole(r.id), t("Groupe supprimé"))}>{t("Supprimer")}</button> : null}
           </div>
-          <div className="role-members">
-            {r.members.map((m) => <span key={m} className="tag">{m} <button className="link" aria-label={t("Retirer {m}", { m })} onClick={() => void act(() => store.admin.assignRole(m, ''), t("Rôle retiré"))}>×</button></span>)}
-            <form className="inline-form" onSubmit={(e: Event) => (e.preventDefault(), void act(() => store.admin.assignRole((who[r.id] ?? '').trim().toLowerCase(), r.id), t("Rôle donné")).then(() => setWho({ ...who, [r.id]: '' })))}>
-              <input name="role-member" placeholder="identifiant" aria-label={t("Donner le rôle {name} à", { name: r.name })} value={who[r.id] ?? ''} onInput={(e: any) => setWho({ ...who, [r.id]: e.target.value })} required />
-              <button className="small-btn">{t("Ajouter")}</button>
-            </form>
-          </div>
+          {edit?.id === r.id ? editor : null}
+          {r.id === 'everyone' ? <div className="role-members muted small">{t("Tous les comptes du serveur")}</div> : (
+            <div className="role-members">
+              {r.members.map((m) => <span key={m} className="tag">{m} <button className="link" aria-label={t("Retirer {m}", { m })} onClick={() => void act(() => store.admin.assignRole(m, r.id, false), t("Retiré du groupe"))}>×</button></span>)}
+              <form className="inline-form" onSubmit={(e: Event) => (e.preventDefault(), void act(() => store.admin.assignRole((who[r.id] ?? '').trim().toLowerCase(), r.id, true), t("Ajouté au groupe")).then(() => setWho({ ...who, [r.id]: '' })))}>
+                <input name="role-member" placeholder={t("identifiant")} aria-label={t("Ajouter au groupe {name}", { name: r.name })} value={who[r.id] ?? ''} onInput={(e: any) => setWho({ ...who, [r.id]: e.target.value })} required />
+                <button className="small-btn">{t("Ajouter")}</button>
+              </form>
+            </div>
+          )}
         </div>
       ))}
-      {edit ? (
-        <form className="admin-form role-edit" onSubmit={(e: Event) => (e.preventDefault(), void act(() => store.admin.saveRole(edit), t("Rôle enregistré")).then(() => setEdit(null)))}>
-          <label>{t("Nom du rôle")}<input name="role-name" value={edit.name} onInput={(e: any) => setEdit({ ...edit, name: e.target.value })} required maxLength={40} autoFocus /></label>
-          <fieldset className="radio-list">
-            <legend>{t("Droits")}</legend>
-            {(data?.perms ?? []).map((p) => (
-              <label key={p} className="check"><input type="checkbox" name={'perm-' + p} checked={edit.perms.includes(p)} onChange={(e: any) => setEdit({ ...edit, perms: e.target.checked ? [...edit.perms, p] : edit.perms.filter((x) => x !== p) })} /> {PERM_LABELS[p] ? t(PERM_LABELS[p]) : p}</label>
-            ))}
-          </fieldset>
-          <div className="modal-foot"><button type="button" className="secondary" onClick={() => setEdit(null)}>{t("Annuler")}</button><button className="primary">{t("Enregistrer")}</button></div>
-        </form>
-      ) : <button className="primary" onClick={() => setEdit({ name: '', perms: [] })}>{t("Nouveau rôle")}</button>}
+      {edit && !edit.id ? editor : null}
+      {!edit ? <button className="primary" onClick={() => setEdit({ name: '', color: '#17a58c', perms: ['view', 'send', 'attach', 'voice', 'speak'] })}>{t("Nouveau groupe")}</button> : null}
     </>
   );
 }
@@ -339,19 +370,28 @@ function Settings() {
       e.preventDefault();
       const { registration: _r, ...rest } = s;
       void run(async () => (setS(await store.admin.saveSettings({ ...rest, extra: { archive_days: s.extra.archive_days ?? '', archive_user_max: s.extra.archive_user_max ?? '', archive_room_max: s.extra.archive_room_max ?? '', metrics_token: s.extra.metrics_token ?? '', link_previews: s.extra.link_previews ?? '',
-        server_name: s.extra.server_name ?? '', server_description: s.extra.server_description ?? '', room_creation: s.extra.room_creation || 'all' } })), await store.refreshServerConfig()), t("Paramètres enregistrés"));
+        server_name: s.extra.server_name ?? '', server_description: s.extra.server_description ?? '', participants_days: s.extra.participants_days || '0' } })), await store.refreshServerConfig()), t("Paramètres enregistrés"));
     }}>
       <fieldset>
         <legend>{t("Identité du serveur")}</legend>
         <ServerIdentity />
         <label>{t("Nom du serveur")}<input name="server-name" maxLength={40} value={s.extra.server_name ?? ''} placeholder={store.client.conn.domain} onInput={(e: any) => setX('server_name', e.target.value)} /></label>
         <label>{t("Description (affichée dans Explorer, ici et sur les autres serveurs Dissonance)")}<input name="server-description" maxLength={200} value={s.extra.server_description ?? ''} onInput={(e: any) => setX('server_description', e.target.value)} /></label>
-        <label>{t("Qui peut créer des salons publics ?")}<select name="room-creation" value={s.extra.room_creation || 'all'} onChange={(e: any) => setX('room_creation', e.target.value)}>
-            <option value="all">{t("tout le monde")}</option>
-            <option value="staff">{t("les administrateurs et les modérateurs seulement")}</option>
+
+      </fieldset>
+      <fieldset>
+        <legend>{t("Membres hors ligne des salons publics")}</legend>
+        <label>{t("Les personnes non connectées restent dans la liste des membres")}<select name="participants-days" value={s.extra.participants_days || '0'} onChange={(e: any) => setX('participants_days', e.target.value)}>
+            <option value="0">{t("jusqu’à ce qu’elles quittent le salon")}</option>
+            <option value="7">{t("1 semaine après leur dernière visite")}</option>
+            <option value="30">{t("1 mois après leur dernière visite")}</option>
+            <option value="90">{t("3 mois après leur dernière visite")}</option>
+            <option value="180">{t("6 mois après leur dernière visite")}</option>
+            <option value="365">{t("1 an après leur dernière visite")}</option>
+            <option value="off">{t("jamais : fonctionnement habituel de XMPP (seules les personnes présentes)")}</option>
           </select>
         </label>
-        <p className="muted small">{t("Modérateurs : rôles qui ont le droit « Salons et groupes » ou « Signalements ». Tout le monde peut toujours créer des groupes privés.")}</p>
+        <p className="muted small">{t("En fonctionnement XMPP habituel, le serveur ne retient plus qui a participé aux salons publics, et efface ce qu’il avait retenu (dans l’heure). Les groupes privés affichent toujours tous leurs membres.")}</p>
       </fieldset>
       <label>{t("Taille maximale d’un fichier (Mo)")}<input name="max-upload" type="number" min={1} value={s.maxUploadMB} onInput={(e: any) => setS({ ...s, maxUploadMB: +e.target.value })} /></label>
       <label>{t("Espace par compte (Mo, 0 = illimité)")}<input name="quota" type="number" min={0} value={s.quotaMB} onInput={(e: any) => setS({ ...s, quotaMB: +e.target.value })} /></label>

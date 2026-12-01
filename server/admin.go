@@ -228,7 +228,7 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 		target := strings.ToLower(q.Attr("name"))
 		switch q.Name {
 		case "set-password", "disable-user", "kick-user", "reset-2fa", "kick-session", "set-quota", "delete-user":
-			if target != "" && target != s.user && (srv.isAdmin(target) || srv.roleMembers()[target] != "") {
+			if target != "" && target != s.user && (srv.isAdmin(target) || len(srv.perms(target)) > 0) {
 				s.SendElem(withErrorText(stanzaError(el, "auth", "forbidden"), "Réservé aux administrateurs pour ce compte."))
 				return
 			}
@@ -913,6 +913,7 @@ var adminSettingDefs = []settingDef{
 	{key: "server_name", kind: "text"},
 	{key: "server_description", kind: "text"},
 	{key: "room_creation", kind: "choice", choices: []string{"all", "staff"}},
+	{key: "participants_days", kind: "choice", choices: []string{"0", "7", "30", "90", "180", "365", "off"}},
 	{key: "automod", kind: "choice", choices: []string{"0", "1"}},
 	{key: "automod_words", kind: "list"},
 	{key: "automod_action", kind: "choice", choices: []string{"block", "mute"}},

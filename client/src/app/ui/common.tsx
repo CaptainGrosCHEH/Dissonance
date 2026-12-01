@@ -5,6 +5,7 @@ import { locale, N_, t } from '../i18n';
 const paths: Record<string, string> = {
   home: 'M12 3 2 12h3v8h5v-5h4v5h5v-8h3z',
   hash: 'M10 3 8 21M16 3l-2 18M4 8h17M3 16h17',
+  more: 'M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
   refresh: 'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z',
   compass: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4 6-2.5 5.5L8 16l2.5-5.5z',
   plus: 'M12 5v14M5 12h14',

@@ -1,0 +1,45 @@
+# Desktop application (Electron): Windows installer + portable on a Windows runner,
+# Linux AppImage / .deb / .tar.gz on Ubuntu. Attached to GitHub releases.
+name: desktop
+on:
+  push:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win nsis portable zip
+          - os: ubuntu-latest
+            target: --linux AppImage deb tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Construction
+        working-directory: desktop
+        run: |
+          npm install
+          npm run check
+          npx electron-builder ${{ matrix.target }} --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dissonance-desktop-${{ matrix.os }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.zip
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+            desktop/dist/*.tar.gz
+      - name: Joindre à la publication
+        if: github.event_name == 'release'
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "${{ github.event.release.tag_name }}" desktop/dist/*.{exe,zip,AppImage,deb,tar.gz} --clobber 2>/dev/null || gh release upload "${{ github.event.release.tag_name }}" $(ls desktop/dist/*.exe desktop/dist/*.zip desktop/dist/*.AppImage desktop/dist/*.deb desktop/dist/*.tar.gz 2>/dev/null) --clobber

@@ -199,6 +199,10 @@ func (srv *Server) groupCallIQ(s *Session, el *Elem, room *Room, occ *Occupant, 
 			s.SendElem(withErrorText(mucErr(roomJ, el, "cancel", "not-allowed"), "Pas de vocal dans un salon textuel : utilisez un salon vocal."))
 			return
 		}
+		if !srv.roomCan(room, s.bare(), "voice") { // permissions (acl.go)
+			s.SendElem(withErrorText(mucErr(roomJ, el, "auth", "forbidden"), "Vous n’avez pas la permission de rejoindre ce vocal."))
+			return
+		}
 		tok := randID() + randID() + randID()
 		r := srv.relay
 		can := srv.canSpeakIn(room, s.bare()) // before r.mu (it takes it)

@@ -29,6 +29,9 @@ export const MUC_NS = {
 
 const PUBSUB_NS = 'http://jabber.org/protocol/pubsub';
 const BOOKMARKS2_NS = 'urn:xmpp:bookmarks:1';
+const ACL_NS = 'urn:xmppchat:acl:0';
+export interface ACLRule { group: string; perm: string; value: 'allow' | 'deny' }
+export interface ACLData { groups: { id: string; name: string; color: string }[]; rules: ACLRule[] }
 
 export type Affiliation = 'owner' | 'admin' | 'member' | 'none' | 'outcast';
 export type Role = 'moderator' | 'participant' | 'visitor' | 'none';
@@ -378,6 +381,17 @@ export class MucManager extends Emitter<MucEvents> {
     return out;
   }
 
+  /** Public rooms of Dissonance: the people who took part, connected or not (server/participants.go). */
+  async getParticipants(roomJid: string): Promise<{ jid: string; nick: string; last: string }[]> {
+    const res = await this.client.conn.iq('get', bareJid(roomJid), x('participants', { xmlns: 'urn:xmppchat:room:0' }));
+    return childrenOf(child(res, 'participants', 'urn:xmppchat:room:0'), 'item').map((i) => ({ jid: i.getAttribute('jid') ?? '', nick: i.getAttribute('nick') ?? '', last: i.getAttribute('last') ?? '' }));
+  }
+
+  /** Leaving a room for good: removed from its participants. */
+  async forgetMe(roomJid: string) {
+    await this.client.conn.iq('set', bareJid(roomJid), x('forget', { xmlns: 'urn:xmppchat:room:0' }));
+  }
+
   async setAffiliation(roomJid: string, jid: string, affiliation: Affiliation, reason = '') {
     await this.client.conn.iq('set', bareJid(roomJid),
       x('query', { xmlns: MUC_NS.admin }, x('item', { jid: bareJid(jid), affiliation }, reason ? x('reason', {}, reason) : null)));
@@ -449,7 +463,27 @@ export class MucManager extends Emitter<MucEvents> {
       slowMode: parseInt(form['x-xmppchat#roomconfig_slowmode'] ?? '0', 10) || 0,
       lang: form['muc#roominfo_lang'] ?? '',
       password: features.has('muc_passwordprotected'),
+      /** my rights here (Dissonance: view send attach voice speak); null = not given (other servers) */
+      perms: form['x-dissonance#perms'] !== undefined ? form['x-dissonance#perms'].split(' ').filter(Boolean) : null,
     };
+  }
+
+  // ---------- permissions of a room or of a category (Dissonance, urn:xmppchat:acl:0) ----------
+
+  async getACL(target: { room?: string; category?: string }): Promise<ACLData> {
+    const to = target.room ? bareJid(target.room) : this.service;
+    const res = await this.client.conn.iq('get', to, x('acl', { xmlns: ACL_NS, ...(target.category ? { category: target.category } : {}) }));
+    const q = child(res, 'acl', ACL_NS);
+    return {
+      groups: childrenOf(q, 'group').map((g) => ({ id: g.getAttribute('id') ?? '', name: g.getAttribute('name') ?? '', color: g.getAttribute('color') ?? '' })),
+      rules: childrenOf(q, 'rule').map((r) => ({ group: r.getAttribute('group') ?? '', perm: r.getAttribute('perm') ?? '', value: (r.getAttribute('value') ?? '') as 'allow' | 'deny' })),
+    };
+  }
+
+  async setACL(target: { room?: string; category?: string }, rules: ACLRule[]) {
+    const to = target.room ? bareJid(target.room) : this.service;
+    await this.client.conn.iq('set', to, x('acl', { xmlns: ACL_NS, ...(target.category ? { category: target.category } : {}) },
+      ...rules.map((r) => x('rule', { group: r.group, perm: r.perm, value: r.value }))));
   }
 
   // ---------- archive (XEP-0313) ----------

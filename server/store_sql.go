@@ -394,7 +394,7 @@ func (q *SQLStore) Load(s *Store) error {
 			var ex roomExtra
 			if rm := s.Rooms[n]; rm != nil && json.Unmarshal([]byte(d), &ex) == nil {
 				rm.Config.Moderated, rm.Config.VoiceSpeak, rm.Config.Category, rm.Config.SlowMode, rm.Mutes = ex.Moderated, ex.VoiceSpeak, ex.Category, ex.SlowMode, ex.Mutes
-				rm.Pins, rm.Polls = ex.Pins, ex.Polls
+				rm.Pins, rm.Polls, rm.Seen, rm.ACL = ex.Pins, ex.Polls, ex.Seen, ex.ACL
 			}
 			return nil
 		}},
@@ -492,13 +492,15 @@ func roomPart(r *Room) any {
 
 // roomExtra: room settings added in version 1.9, stored as JSON (table room_extra).
 type roomExtra struct {
-	Moderated  bool              `json:"moderated,omitempty"`
-	VoiceSpeak string            `json:"voiceSpeak,omitempty"`
-	Category   string            `json:"category,omitempty"`
-	SlowMode   int               `json:"slowMode,omitempty"`
-	Mutes      map[string]string `json:"mutes,omitempty"`
-	Pins       []string          `json:"pins,omitempty"`
-	Polls      map[string]*Poll  `json:"polls,omitempty"`
+	Moderated  bool                  `json:"moderated,omitempty"`
+	VoiceSpeak string                `json:"voiceSpeak,omitempty"`
+	Category   string                `json:"category,omitempty"`
+	SlowMode   int                   `json:"slowMode,omitempty"`
+	Mutes      map[string]string     `json:"mutes,omitempty"`
+	Pins       []string              `json:"pins,omitempty"`
+	Polls      map[string]*Poll      `json:"polls,omitempty"`
+	Seen       map[string]*SeenEntry `json:"seen,omitempty"`
+	ACL        ACL                   `json:"acl,omitempty"`
 }
 
 func (q *SQLStore) Save(s *Store) error {
@@ -700,7 +702,7 @@ func (q *SQLStore) write(tx *sql.Tx, s *Store, newPrints, newLast map[string]str
 			if err := exec(`DELETE FROM room_extra WHERE room = ?`, name); err != nil {
 				return err
 			}
-			if ex := (roomExtra{c.Moderated, c.VoiceSpeak, c.Category, c.SlowMode, r.Mutes, r.Pins, r.Polls}); ex.Moderated || ex.VoiceSpeak != "" || ex.Category != "" || ex.SlowMode != 0 || len(ex.Mutes) > 0 || len(ex.Pins) > 0 || len(ex.Polls) > 0 {
+			if ex := (roomExtra{c.Moderated, c.VoiceSpeak, c.Category, c.SlowMode, r.Mutes, r.Pins, r.Polls, r.Seen, r.ACL}); ex.Moderated || ex.VoiceSpeak != "" || ex.Category != "" || ex.SlowMode != 0 || len(ex.Mutes) > 0 || len(ex.Pins) > 0 || len(ex.Polls) > 0 || len(ex.Seen) > 0 || len(ex.ACL) > 0 {
 				b, _ := json.Marshal(ex)
 				if err := exec(`INSERT INTO room_extra (room, data) VALUES (?, ?)`, name, string(b)); err != nil {
 					return err
