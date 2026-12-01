@@ -144,7 +144,7 @@ participants.
 - OMEMO : implémentation testée contre les bibliothèques de référence (python-oldmemo,
   python-twomemo) ; signature des pré-clés vérifiée.
 
-## Fonctions ajoutées en 1.13 (revue de conception)
+## Fonctions ajoutées en 1.13 à 1.17 (revue de conception)
 - **Assistant de premier lancement** : code de 12 caractères (≈ 59 bits) comparé à temps
   constant, tentatives limitées par adresse IP, inscriptions fermées tant que le serveur n'a pas
   d'administrateur ; plus aucun effet une fois l'administrateur créé.

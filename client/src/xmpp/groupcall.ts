@@ -645,6 +645,10 @@ export class GroupCallManager extends Emitter<ManagerEvents> {
     if (!nick || !this.muc.rooms.has(room)) return;
     const m = this.mesh.get(room) ?? new Map<string, ParticipantInfo>();
     const call = child(el, 'call', MESH_NS);
+    if (!call && el.getAttribute('type') !== 'unavailable' && this.current instanceof MeshCall && this.current.room === room && nick === this.current.myNick) {
+      this.current.reannounce(); // our presence went out again without "in the call" (room re-joined): the others would drop us
+      return;
+    }
     const had = m.has(nick);
     if (call && el.getAttribute('type') !== 'unavailable') {
       const item = child(child(el, 'x', MUC_USER_NS), 'item');

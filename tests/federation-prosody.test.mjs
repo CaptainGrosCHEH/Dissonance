@@ -7,6 +7,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
 import { startEnv, sleep } from './helpers.mjs';
 
 const haveProsody = spawnSync('prosody', ['--help'], { stdio: 'ignore' }).error === undefined && spawnSync('openssl', ['version'], { stdio: 'ignore' }).status === 0;
@@ -58,6 +59,12 @@ Component "conference.prosody.localhost" "muc"
   prosody.stdout.on('data', () => {});
   prosody.stderr.on('data', () => {});
   await sleep(2000);
+  // port 5269 already taken (a system Prosody started by the package, for example): say so plainly
+  const busy = await new Promise((res) => {
+    const srv = createServer().once('error', () => res(true)).once('listening', () => srv.close(() => res(false)));
+    srv.listen(5269, '127.0.0.1');
+  });
+  if (busy) throw new Error('port 5269 déjà utilisé (un Prosody système tourne-t-il ? sudo systemctl stop prosody)');
   env = await startEnv({ args: ['-federation', '-federation-listen', '127.0.0.1:5269', '-federation-insecure', '-federation-hosts', 'prosody.localhost=127.0.0.1:5279'] });
   alice = await openApp('alice');
   bob = await openApp('bob');

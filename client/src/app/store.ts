@@ -647,7 +647,15 @@ export class AppStore {
         for (const r of this.rooms.values()) if (!this.isRemoteRoom(r.jid) && !r.membersOnly && r.joined) void this.refreshRoomInfo(r.jid);
       }, 300);
     });
-    muc.on('occupant', ({ room }) => this.syncRoom(room));
+    muc.on('occupant', ({ room, occupant, change, codes }) => {
+      // kicked or banned: the server forgot this person, so the cached participant list must too
+      if (change === 'leave' && (codes.includes('307') || codes.includes('301'))) {
+        const meta = this.rooms.get(room);
+        const bare = occupant.jid ? bareJid(occupant.jid) : '';
+        if (meta?.members) meta.members = meta.members.filter((p) => (bare ? p.jid !== bare : p.nick !== occupant.nick));
+      }
+      this.syncRoom(room);
+    });
     muc.on('roomJoined', (r) => {
       this.syncRoom(r.jid);
       void this.refreshRoomInfo(r.jid);

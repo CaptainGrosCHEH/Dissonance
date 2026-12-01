@@ -56,7 +56,7 @@ export async function startEnv(opts = {}) {
       } catch {}
       await new Promise((r) => setTimeout(r, 100));
     }
-    throw new Error('le serveur ne démarre pas');
+    throw new Error('le serveur ne démarre pas' + (log ? ' :\n' + log.slice(-2000) : ''));
   };
   await launch();
   const browser = await chromium.launch({

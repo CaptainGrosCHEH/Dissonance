@@ -46,6 +46,9 @@ jobs:
         run: |
           pip install 'oldmemo[xml]' 'twomemo[xml]' slixmpp
           sudo apt-get install -y prosody lua-unbound pebble   # federation interoperability test, Let's Encrypt (ACME) test
+          # the package starts a system Prosody listening on 5222/5269: the federation test needs port 5269 for our server
+          sudo systemctl stop prosody || true
+          sudo systemctl disable prosody || true
       - name: Tests navigateur
         run: |
           npm i -D playwright && npx playwright install --with-deps chromium

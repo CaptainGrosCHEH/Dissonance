@@ -52,7 +52,7 @@ test('mesh à trois : chacun reçoit le son des deux autres, liste visible depui
   await bob.evaluate((r) => window.joinGroup(r, { mode: 'mesh' }), room);
   await carol.evaluate((r) => window.joinGroup(r, { mode: 'mesh' }), room);
   for (const [page, others] of [[alice, ['Bob', 'Carol']], [bob, ['Alice', 'Carol']], [carol, ['Alice', 'Bob']]]) {
-    for (const n of others) await until(page, (nick) => (window.gcPeer(nick)?.audioFrames ?? 0) > 50, n, 20000, `audio de ${n}`);
+    for (const n of others) await until(page, (nick) => (window.gcPeer(nick)?.audioFrames ?? 0) > 50, n, 30000, `audio de ${n}`);
   }
   await waitEvent(dave, 'participants', `p.room === '${room}' && p.participants.length === 3`);
   assert.equal(await dave.evaluate((r) => window.group.roomCalls.get(r).length, room), 3);

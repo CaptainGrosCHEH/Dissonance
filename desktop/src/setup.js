@@ -14,7 +14,7 @@ $('form').onsubmit = async (e) => {
   const r = await window.setup.check($('url').value.trim());
   if (!r.ok) {
     $('error').textContent = r.error;
-  } else if (r.insecure && !confirm(`${r.domain} n’utilise pas HTTPS : les échanges ne seront pas chiffrés sur le réseau. Continuer quand même ?`)) {
+  } else if (r.insecure && !confirm(`${r.name || r.domain} n’utilise pas HTTPS : les échanges ne seront pas chiffrés sur le réseau. Continuer quand même ?`)) {
     // stays on this page
   } else {
     await window.setup.save(r.url, $('autostart').checked);

@@ -123,8 +123,22 @@ function createWindow(hidden) {
   else void win.loadFile(path.join(__dirname, 'setup.html'));
 }
 
+/** name and version of the server (Administration → Paramètres généraux → Identité du serveur) */
+let serverInfo = { name: '', version: '' };
+async function refreshServerInfo() {
+  try {
+    const res = await net.fetch(new URL('config.json', config.server).href, { cache: 'no-store' });
+    const cfg = await res.json();
+    serverInfo = { name: typeof cfg.serverName === 'string' ? cfg.serverName.slice(0, 40) : '', version: typeof cfg.version === 'string' ? cfg.version.slice(0, 20) : '' };
+  } catch {
+    serverInfo = { name: '', version: '' };
+  }
+  updateTray();
+}
+
 function loadServer() {
   void win.loadURL(config.server);
+  void refreshServerInfo();
 }
 
 function showWindow() {
@@ -138,7 +152,8 @@ function showWindow() {
 
 function updateTray() {
   if (!tray) return;
-  tray.setToolTip(unread ? `Dissonance — ${unread} non lu${unread > 1 ? 's' : ''}` : 'Dissonance');
+  const label = serverInfo.name ? `Dissonance — ${serverInfo.name}` : 'Dissonance';
+  tray.setToolTip(unread ? `${label} — ${unread} non lu${unread > 1 ? 's' : ''}` : label);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Ouvrir Dissonance', click: showWindow },
     { type: 'separator' },
@@ -256,7 +271,7 @@ ipcMain.handle('setup:check', async (e, raw) => {
     const res = await net.fetch(base + '/config.json', { cache: 'no-store' });
     const cfg = await res.json();
     if (!res.ok || typeof cfg.domain !== 'string') throw new Error();
-    return { ok: true, url: base + '/', domain: cfg.domain, insecure: url.protocol === 'http:' };
+    return { ok: true, url: base + '/', domain: cfg.domain, name: typeof cfg.serverName === 'string' ? cfg.serverName.slice(0, 40) : '', insecure: url.protocol === 'http:' };
   } catch {
     return { ok: false, error: 'Aucun serveur Dissonance ne répond à cette adresse.' };
   }
@@ -336,7 +351,7 @@ function createMenu() {
       { type: 'separator' }, { role: 'togglefullscreen', label: 'Plein écran' }, { role: 'toggleDevTools', label: 'Outils de développement' },
     ] },
     { label: 'Aide', submenu: [
-      { label: 'À propos', click: () => void dialog.showMessageBox(win, { type: 'info', title: 'Dissonance', icon: ICON, message: `Dissonance ${app.getVersion()} (application de bureau)`, detail: `Serveur : ${config.server || '—'}\nElectron ${process.versions.electron}, Chromium ${process.versions.chrome}\nLogiciel libre (AGPL-3.0).` }) },
+      { label: 'À propos', click: () => void dialog.showMessageBox(win, { type: 'info', title: 'Dissonance', icon: ICON, message: `Dissonance ${app.getVersion()} (application de bureau)`, detail: `Serveur : ${serverInfo.name ? serverInfo.name + ' — ' : ''}${config.server || '—'}${serverInfo.version ? ' (Dissonance ' + serverInfo.version + ')' : ''}\nElectron ${process.versions.electron}, Chromium ${process.versions.chrome}\nLogiciel libre (AGPL-3.0).` }) },
     ] },
   ]));
 }

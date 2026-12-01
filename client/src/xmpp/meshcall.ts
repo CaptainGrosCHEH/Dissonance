@@ -103,6 +103,11 @@ export class MeshCall extends Emitter<MeshEvents> {
     }
   }
 
+  /** @internal our room presence was replaced by one without the call marker (a re-join…): announce again */
+  reannounce() {
+    if (!this.ended) this.announce();
+  }
+
   private announce(inCall = true) {
     const { show, status } = this.client.ownPresence;
     this.client.conn.send(
