@@ -2,7 +2,7 @@
 // and public rooms created only by administrators and moderators.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startEnv } from './helpers.mjs';
+import { startEnv, sleep } from './helpers.mjs';
 
 let env, alice, bob;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -44,6 +44,10 @@ test('Explorer : cartes dans la partie centrale, description, personnes, recherc
   await shot(bob, 'explorer-cartes');
   await bob.fill('input[name=explore-search]', 'semis');
   await bob.waitForFunction(() => document.querySelectorAll('.room-card').length === 1);
+  // the list of rooms changes meanwhile (a new room): the card found by its description stays
+  await alice.evaluate(() => window.xmppChatStore.createChannel('Bricolage', ''));
+  await sleep(800);
+  await bob.waitForFunction(() => document.querySelectorAll('.room-card').length === 1);
   await cards.first().getByRole('button', { name: /^(Rejoindre|Ouvrir)$/ }).click();
   await bob.locator('.chat-title', { hasText: 'Jardinage' }).waitFor();
 });
@@ -60,7 +64,7 @@ test('panneau du compte : un long nom ne déborde pas', async () => {
 test('identité du serveur : nom et icône dans la barre et dans Explorer', async () => {
   await alice.evaluate(() => window.xmppChatStore.admin.saveSettings({ extra: { server_name: 'La Cave', server_description: 'Le serveur des amis' } }));
   await alice.getByRole('button', { name: 'Administration du serveur' }).click();
-  await alice.locator('.side-scroll').getByRole('button', { name: 'Paramètres généraux', exact: true }).click();
+  await alice.locator('.side-scroll').getByRole('button', { name: 'Identité du serveur', exact: true }).click();
   await alice.locator('input[name=server-icon]').setInputFiles({ name: 'icone.png', mimeType: 'image/png', buffer: PNG });
   await alice.locator('.rail img.server-icon').waitFor();
   await bob.reload();

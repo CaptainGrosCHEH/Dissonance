@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { InviteLinkModal } from './Invite';
 import { LanguageSelect } from './LanguageSelect';
 import { type DeviceInfo, type RoomConfig, type Show, type Trust, formatFingerprint } from '../../xmpp';
 import { localPart, store } from '../store';
@@ -220,6 +221,13 @@ function Settings() {
           {store.omemoState === 'ready' ? <div className="settings-row"><span className="muted small">{t("Empreinte de cet appareil")}</span><code className="fingerprint">{formatFingerprint(store.omemo.fingerprint)}</code></div> : null}
           <div className="settings-row"><span>{t("Compte")}</span><span className="muted">{store.me}</span></div>
           <div className="settings-row"><span>{t("Langue de l’interface")}</span><LanguageSelect compact /></div>
+          <div className="settings-row"><span>{t("À l’ouverture de Dissonance")}</span>
+            <select name="start-page" value={store.startPage} onChange={(e: any) => store.setStartPage(e.target.value)}>
+              <option value="last">{t("reprendre là où j’étais")}</option>
+              <option value="channels">{t("les salons du serveur")}</option>
+              <option value="home">{t("les messages privés")}</option>
+            </select>
+          </div>
           <div className="settings-row"><span>{t("Dissonance {serverVersion}", { serverVersion: store.serverVersion })}</span><span className="muted small">{t("Logiciel libre (AGPL-3.0)")}{store.sourceUrl ? <> · <a href={store.sourceUrl} target="_blank" rel="noopener noreferrer">{t("code source")}</a></> : null}</span></div>
           <label className="settings-row check">
             <span>{t("Montrer aux autres quand j’écris")}</span>
@@ -230,7 +238,7 @@ function Settings() {
             <input type="checkbox" checked={store.privacy.readReceipts} onChange={(e: any) => store.savePrivacy({ readReceipts: e.target.checked })} />
           </label>
           <div className="settings-row">
-            <span><Icon name="mic" size={18} />{" "}{t("Voix et micro (appuyer pour parler, bruit)")}</span>
+            <span><Icon name="mic" size={18} />{" "}{t("Voix et vidéo (micro, caméra, appuyer pour parler)")}</span>
             <button type="button" className="small-btn" onClick={() => (store.modal = { kind: 'voice' }, store.bump())}>{t("Régler")}</button>
           </div>
           <div className="settings-row">
@@ -518,6 +526,7 @@ export function Modals() {
     case 'categoryPerms': return <CategoryPermissions category={m.data} />;
     case 'group': return <NewGroup />;
     case 'invite': return <NewGroup room={m.data} />;
+    case 'inviteLink': return <InviteLinkModal room={m.data ?? ''} />;
     case 'join': return <JoinRoom />;
     case 'settings': return <Settings />;
     case 'roomSettings': return <RoomSettings jid={m.data} />;

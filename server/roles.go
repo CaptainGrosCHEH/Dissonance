@@ -39,7 +39,7 @@ type ServerRole struct {
 var rolePerms = []string{"moderate", "rooms", "users", "sessions", "reports", "invites", "announce", "files", "emojis", "logs"}
 
 // rights of the community, given to everyone by the group "Tout le monde" (acl.go)
-var communityPerms = []string{"view", "send", "attach", "voice", "speak", "create_rooms", "create_groups"}
+var communityPerms = []string{"view", "send", "attach", "voice", "speak", "create_rooms", "create_groups", "invite"}
 
 const everyoneRole = "everyone"
 
@@ -52,7 +52,7 @@ func (srv *Server) serverRoles() []ServerRole {
 		}
 	}
 	// the group of every account, created with the usual rights
-	ev := ServerRole{ID: everyoneRole, Name: "Tout le monde", Perms: []string{"view", "send", "attach", "voice", "speak", "create_groups"}}
+	ev := ServerRole{ID: everyoneRole, Name: "Tout le monde", Perms: []string{"view", "send", "attach", "voice", "speak", "create_groups", "invite"}}
 	if srv.setting("room_creation") != "staff" {
 		ev.Perms = append(ev.Perms, "create_rooms")
 	}

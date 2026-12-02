@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { defaultService, store } from '../store';
+import { defaultService, store, type InviteInfo } from '../store';
+import { Icon } from './common';
 import { LanguageSelect } from './LanguageSelect';
 import { t, tr } from '../i18n';
 import { PasswordHint, passwordProblem } from './PasswordHint';
@@ -95,7 +96,11 @@ export function Login() {
   const saved = store.savedAccount();
   // the XMPP domain comes from the server (it can differ from the address typed in the browser)
   const host = store.serverDomain || (typeof location !== 'undefined' ? location.hostname : 'localhost');
-  const invite = params.get('invite') ?? '';
+  const invite = store.pendingInvite;
+  const [inv, setInv] = useState<InviteInfo | null>(null);
+  useEffect(() => {
+    if (invite) void store.inviteInfo(invite).then(setInv);
+  }, [invite]);
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(invite ? 'register' : 'login');
   const [user, setUser] = useState(saved?.jid ?? '');
   const [password, setPassword] = useState('');
@@ -129,12 +134,11 @@ export function Login() {
     }
     const jid = user.includes('@') ? user.trim() : `${user.trim()}@${host}`;
     const registerFields: Record<string, string> = {};
-    if (mode === 'register' && regMode === 'captcha' && captcha) Object.assign(registerFields, { challenge: captcha.id, captcha: answer.trim() });
+    if (mode === 'register' && regMode === 'captcha' && captcha && !inviteCode) Object.assign(registerFields, { challenge: captcha.id, captcha: answer.trim() });
     if (mode === 'register' && (regMode === 'invite' || inviteCode)) registerFields.invite = inviteCode.trim();
     if (mode === 'register' && store.emailVerification) registerFields.email = email.trim();
     try {
       await store.login({ jid, password, service, register: mode === 'register', remember, registerFields });
-      if (invite) history.replaceState(null, '', location.pathname);
     } catch {
       /* error shown by the store */
       if (store.notice) (setMode('login'), setPassword(''));
@@ -155,6 +159,19 @@ export function Login() {
           <h1>{mode === 'login' ? t("Ha, te revoilà !") : mode === 'forgot' ? t("Mot de passe oublié") : t("Créer un compte")}</h1>
           <p className="muted">{mode === 'login' ? t("Connecte-toi pour retrouver tes discussions.") : mode === 'forgot' ? t("Un lien sera envoyé à l’adresse e-mail de ton compte.") : t("Ton adresse sera identifiant@{host}", { host })}</p>
         </div>
+        {invite && inv ? (
+          inv.valid ? (
+            <div className="invite-banner" data-invite>
+              {inv.serverIcon ? <img src={inv.serverIcon} alt="" width={48} height={48} /> : <span className="invite-banner-icon"><Icon name={inv.group ? 'users' : 'hash'} size={26} /></span>}
+              <div>
+                <div className="muted small">{t("{name} t’invite à rejoindre", { name: inv.by ?? '' })}</div>
+                <strong>{inv.roomName ? (inv.group ? inv.roomName : '#' + inv.roomName) : inv.server}</strong>
+                {inv.roomName ? <div className="muted small">{t("sur {server}", { server: inv.server ?? '' })}</div> : null}
+                {inv.roomDescription ? <div className="small">{inv.roomDescription}</div> : null}
+              </div>
+            </div>
+          ) : <div className="error" role="alert">{t("Cette invitation n’est plus valable (expirée, déjà utilisée ou supprimée).")}</div>
+        ) : null}
         {typeof window !== 'undefined' && !window.isSecureContext ? (
           <div className="error" role="alert" data-insecure>
             {t("Connexion non sécurisée : Dissonance a besoin de HTTPS (chiffrement, micro, notifications). Ouvrez le serveur avec une adresse https:// — l’administrateur peut activer le certificat Let’s Encrypt automatique (acme = oui dans dissonance.ini).")}
@@ -178,7 +195,7 @@ export function Login() {
           <label>{t("Code d’invitation")}<input name="invite" required value={inviteCode} onInput={(e: any) => setInviteCode(e.target.value)} />
           </label>
         ) : null}
-        {mode === 'register' && regMode === 'captcha' ? (
+        {mode === 'register' && regMode === 'captcha' && !inviteCode ? (
           <label>
             {captcha?.question ?? t("Question…")}
             <input name="captcha" inputMode="numeric" required value={answer} onInput={(e: any) => setAnswer(e.target.value)} />

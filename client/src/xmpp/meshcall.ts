@@ -5,6 +5,7 @@
 // Negotiation: SDP/ICE in MUC private messages (room/nick), "perfect negotiation" pattern
 // (the polite peer yields on glare), so either side may add a camera later.
 
+import { openCamera, openMedia } from './media';
 import { discoverIceServers } from './calls';
 import { bareJid, resourceOf, type XmppClient } from './client';
 import { Emitter } from './emitter';
@@ -74,10 +75,10 @@ export class MeshCall extends Emitter<MeshEvents> {
     this.audioOn = this.opts.audio ?? true;
     this.videoOn = !!this.opts.video;
     const o: any = this.opts;
-    this.localStream = this.opts.stream ?? (await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: o.echoCancellation ?? true, noiseSuppression: o.noiseSuppression ?? true, autoGainControl: o.autoGainControl ?? true, ...(o.deviceId ? { deviceId: { exact: o.deviceId } } : {}) },
-      video: this.videoOn,
-    }));
+    this.localStream = this.opts.stream ?? (await openMedia(
+      { echoCancellation: o.echoCancellation ?? true, noiseSuppression: o.noiseSuppression ?? true, autoGainControl: o.autoGainControl ?? true, ...(o.deviceId ? { deviceId: { exact: o.deviceId } } : {}) },
+      this.videoOn,
+    ));
     for (const t of this.localStream.getAudioTracks()) t.enabled = this.audioOn;
     this.ice = await discoverIceServers(this.client);
     this.offs.push(this.client.conn.on('message', (el) => this.onSignal(el)));
@@ -303,6 +304,23 @@ export class MeshCall extends Emitter<MeshEvents> {
     this.emit('peerState', null as any);
   }
 
+  /** Another camera chosen in the settings: sent at once to everyone, without renegotiation. */
+  async switchCamera() {
+    const old = this.localStream?.getVideoTracks()[0];
+    if (!old || !this.localStream) return;
+    // the old one is closed first: many cameras cannot be opened twice (Windows), or not at another size
+    old.stop();
+    const track = await openCamera();
+    track.enabled = old.enabled;
+    for (const p of this.byNick.values()) {
+      const sender = p.pc.getSenders().find((x) => x.track === old);
+      if (sender && !this.screenOn) await sender.replaceTrack(track);
+    }
+    this.localStream.removeTrack(old);
+    this.localStream.addTrack(track);
+    this.emit('peerState', null as any);
+  }
+
   async setMuted(kind: 'audio' | 'video', muted: boolean) {
     if (kind === 'video' && this.screenOn) await this.shareScreen(false);
     if (kind === 'audio') {
@@ -310,7 +328,7 @@ export class MeshCall extends Emitter<MeshEvents> {
       for (const t of this.localStream?.getAudioTracks() ?? []) t.enabled = !muted;
     } else {
       if (!muted && !this.localStream!.getVideoTracks().length) {
-        const v = (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0];
+        const v = await openCamera();
         this.localStream!.addTrack(v);
         for (const p of this.byNick.values()) p.pc.addTrack(v, this.localStream!); // renegotiates
       }

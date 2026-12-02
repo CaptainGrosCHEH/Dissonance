@@ -393,6 +393,9 @@ type Invite struct {
 	Uses    int      `json:"uses"`    // remaining (0 = used up)
 	Expires string   `json:"expires"` // RFC 3339, "" = never
 	Used    []string `json:"used,omitempty"`
+	// links made by members (invitelinks.go): the room to open, no limit of uses
+	Room      string `json:"room,omitempty"`
+	Unlimited bool   `json:"unlimited,omitempty"`
 }
 
 func (srv *Server) invites() []Invite {
@@ -420,15 +423,12 @@ func (srv *Server) useInvite(token, user string) bool {
 		if inv.Token != token {
 			continue
 		}
-		if inv.Uses <= 0 {
+		if !inv.valid() {
 			return false
 		}
-		if inv.Expires != "" {
-			if t, err := time.Parse(time.RFC3339, inv.Expires); err == nil && time.Now().After(t) {
-				return false
-			}
+		if !inv.Unlimited {
+			inv.Uses--
 		}
-		inv.Uses--
 		inv.Used = append(inv.Used, user)
 		srv.saveInvites(list)
 		return true

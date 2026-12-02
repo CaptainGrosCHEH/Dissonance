@@ -6,6 +6,7 @@ import {
   accountStorage, bareJid, child, childrenOf, childText, x, correctionNode, cutRanges, encryptFile, guessType, isAesgcmUrl, type MessageMeta, newId, replyParts, type XNode,
 } from '../xmpp';
 
+import { setMediaPrefs, type CameraQuality } from '../xmpp/media';
 import { convertEmoticons } from './emoji';
 import { customEmojiMap } from './ui/common';
 import type { AdminPage } from './ui/Admin';
@@ -51,6 +52,11 @@ export interface VoicePrefs {
   /** send the shared screen's sound */
   screenAudio: boolean;
   deviceId: string;
+  /** camera chosen in "Voix et vidéo" ('' = the default one) */
+  cameraId: string;
+  cameraQuality: CameraQuality;
+  /** my own picture shown as in a mirror (what the others see is never flipped) */
+  mirror: boolean;
 }
 
 function loadJSON<T>(key: string, def: T): T {
@@ -67,7 +73,14 @@ function saveJSON(key: string, v: unknown) {
   } catch {}
 }
 function loadVoicePrefs(): VoicePrefs {
-  return loadJSON<VoicePrefs>('xmppchat.voice', { mode: 'voice', pttKey: 'KeyV', noiseSuppression: true, echoCancellation: true, autoGainControl: true, gate: 0, screenAudio: true, deviceId: '' });
+  return loadJSON<VoicePrefs>('xmppchat.voice', { mode: 'voice', pttKey: 'KeyV', noiseSuppression: true, echoCancellation: true, autoGainControl: true, gate: 0, screenAudio: true, deviceId: '', cameraId: '', cameraQuality: 'medium', mirror: true });
+}
+const INVITE_NS = 'urn:xmppchat:invite:0';
+export interface InviteInfo { valid: boolean; server?: string; serverIcon?: string; by?: string; expires?: string; room?: string; roomName?: string; roomDescription?: string; group?: boolean; registration?: boolean }
+export interface MyInvite { token: string; url: string; by: string; created: string; expires: string; uses: number; used: number; unlimited: boolean; room: string; roomName: string }
+function parseInvite(e: Element): MyInvite {
+  const a = (k: string) => e.getAttribute(k) ?? '';
+  return { token: a('token'), url: a('url'), by: a('by'), created: a('created'), expires: a('expires'), uses: +a('uses') || 0, used: +a('used') || 0, unlimited: a('unlimited') === '1', room: a('room'), roomName: a('room-name') };
 }
 export type ConvKind = 'dm' | 'room';
 
@@ -281,6 +294,10 @@ export class AppStore {
     return this.adminPerms.has('*') || (perm === 'any' ? this.adminPerms.size > 0 : this.adminPerms.has(perm));
   }
   adminPage: AdminPage = 'dashboard';
+  openAdmin(page: AdminPage) {
+    this.adminPage = page;
+    this.setSection('admin');
+  }
   /** server announcements and message of the day, shown in a banner until closed */
   announcements: { id: string; title: string; text: string }[] = [];
   omemo!: OmemoManager;
@@ -332,10 +349,16 @@ export class AppStore {
   /** identity of this server (Administration → Paramètres généraux) */
   serverName = '';
   serverIcon = '';
+  /** where first logins arrive (Administration → Identité du serveur), '' = the first text room */
+  welcomeRoom = '';
   /** who may create public rooms: everyone, or administrators and moderators */
   roomCreation: 'all' | 'staff' = 'all';
   get canCreateChannels() {
     return this.myPerms.has('create_rooms') || this.can('rooms');
+  }
+  /** invitation links (the group right "invite", or the administration's "invites") */
+  get canInvite() {
+    return this.myPerms.has('invite') || this.can('invites');
   }
   get canCreateGroups() {
     return this.myPerms.has('create_groups') || this.can('rooms');
@@ -389,6 +412,7 @@ export class AppStore {
       const c = await (await fetch('/config.json', { cache: 'no-store' })).json();
       this.serverName = c.serverName || '';
       this.serverIcon = c.serverIcon || '';
+      this.welcomeRoom = c.welcomeRoom || '';
       this.roomCreation = c.roomCreation === 'staff' ? 'staff' : 'all';
       this.servers.delete(this.muc.service);
       this.bump();
@@ -483,6 +507,14 @@ export class AppStore {
     this.pumpCards();
     return 'loading' as const;
   }
+  /** fetch every known card again, keeping the current one on screen until the new one arrives */
+  refreshCards() {
+    for (const [jid, c] of this.roomCards) {
+      if (c === null) this.roomCards.delete(jid); // failed before: tried again when shown
+      else if (c !== 'loading' && !this.cardQueue.includes(jid)) this.cardQueue.push(jid);
+    }
+    this.pumpCards();
+  }
   private pumpCards() {
     while (this.cardRunning < 6 && this.cardQueue.length) {
       const jid = this.cardQueue.shift()!;
@@ -555,6 +587,7 @@ export class AppStore {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.applyMediaPrefs();
     this.setupClient();
   }
 
@@ -642,8 +675,9 @@ export class AppStore {
       roomsTimer = setTimeout(() => {
         void this.syncPublicRooms();
         void this.loadMyPerms(); // groups or rules may have changed
-        // names and categories may have changed
-        this.roomCards.clear();
+        // names and categories may have changed: cards fetched again, the old ones kept meanwhile
+        // (clearing them would make cards found by their description vanish from a search in Explore)
+        this.refreshCards();
         for (const r of this.rooms.values()) if (!this.isRemoteRoom(r.jid) && !r.membersOnly && r.joined) void this.refreshRoomInfo(r.jid);
       }, 300);
     });
@@ -763,6 +797,7 @@ export class AppStore {
         this.linkPreviews = c.linkPreviews !== false;
         this.serverName = c.serverName || '';
         this.serverIcon = c.serverIcon || '';
+        this.welcomeRoom = c.welcomeRoom || '';
         this.roomCreation = c.roomCreation === 'staff' ? 'staff' : 'all';
         this.passwordReset = !!c.passwordReset;
         this.gifEnabled = !!c.gif;
@@ -972,10 +1007,16 @@ export class AppStore {
     void this.syncPush();
     // opened from a notification: /#dm:jid or /#room:jid
     const target = typeof location !== 'undefined' ? decodeURIComponent(location.hash.slice(1)) : '';
+    const firstTime = !this.startApplied;
+    this.startApplied = true;
     if (/^(dm|room):[^@\s]+@/.test(target)) {
       history.replaceState(null, '', location.pathname);
       this.section = target.startsWith('room:') && !this.rooms.get(target.slice(5))?.membersOnly ? 'channels' : 'home';
       this.open(target);
+    } else if (this.pendingInvite) {
+      void this.redeemInvite(this.pendingInvite);
+    } else if (firstTime) {
+      void this.applyStartPage();
     }
     for (const room of this.rooms.keys()) void this.group.participants(room).catch(() => {});
     this.loadHiddenRooms();
@@ -1168,6 +1209,7 @@ export class AppStore {
   }
 
   logout() {
+    this.startApplied = false;
     if (this.pushState === 'on') void this.disablePush();
     this.manualLogout = true;
     if (this.publicTimer) clearInterval(this.publicTimer);
@@ -2030,7 +2072,7 @@ export class AppStore {
       await this.loadCategories();
       await this.syncPublicRooms();
       for (const r of this.rooms.values()) if (!this.isRemoteRoom(r.jid) && !r.membersOnly) void this.refreshRoomInfo(r.jid);
-      this.roomCards.clear();
+      this.refreshCards();
     } catch (e: any) {
       this.toast(t("Action refusée : ") + (e?.text || e?.condition || e?.message));
     }
@@ -2127,6 +2169,7 @@ export class AppStore {
     }
     this.active = key;
     this.mobileChat = !!key;
+    this.saveLastPlace();
     if (key) {
       const c = this.conv(key);
       c.unread = 0;
@@ -2152,8 +2195,187 @@ export class AppStore {
     this.bump();
   }
 
+  // ---------- right-click menus of rooms and of the server ----------
+
+  roomMenu: { x: number; y: number; kind: 'room' | 'server'; jid: string } | null = null;
+
+  openRoomMenu(e: MouseEvent | { clientX: number; clientY: number; preventDefault?: () => void }, kind: 'room' | 'server', jid = '') {
+    e.preventDefault?.();
+    this.menu = null;
+    this.roomMenu = { x: e.clientX, y: e.clientY, kind, jid };
+    this.bump();
+  }
+
+  closeRoomMenu() {
+    if (!this.roomMenu) return;
+    this.roomMenu = null;
+    this.bump();
+  }
+
+  /** "Marquer comme lu": the badge goes away (and the others see where we stopped reading). */
+  clearUnread(key: string) {
+    const c = this.conversations.get(key);
+    if (!c) return;
+    c.unread = 0;
+    c.mentions = 0;
+    this.markRead(key);
+    this.bump();
+  }
+
+  /** every room of this server (the private messages and groups stay as they are) */
+  markServerRead() {
+    for (const c of this.conversations.values()) {
+      const room = c.kind === 'room' ? this.rooms.get(c.jid) : null;
+      if (room && !room.membersOnly && !this.isRemoteRoom(c.jid) && c.unread) this.clearUnread('room:' + c.jid);
+    }
+  }
+
+  /** Delete a room: its owner destroys it, administrators and moderators go through the administration. */
+  async deleteRoom(jid: string) {
+    const owner = this.rooms.get(jid)?.affiliation === 'owner';
+    try {
+      await (owner ? this.muc.destroy(jid) : this.admin.deleteRoom(jid.split('@')[0]!));
+      this.forgetRoom(jid);
+      void this.syncPublicRooms();
+    } catch (e: any) {
+      this.toast(t("Suppression impossible : ") + (e?.text ?? e?.condition ?? e));
+    }
+  }
+
+  // ---------- where the application opens ----------
+
+  /** "À l'ouverture" (Paramètres): the last place, the rooms of the server, or private messages */
+  startPage: 'last' | 'channels' | 'home' = ((): any => {
+    try {
+      const v = localStorage.getItem('xmppchat.startPage');
+      return v === 'channels' || v === 'home' ? v : 'last';
+    } catch {
+      return 'last';
+    }
+  })();
+  private startApplied = false;
+
+  setStartPage(v: 'last' | 'channels' | 'home') {
+    this.startPage = v;
+    try {
+      localStorage.setItem('xmppchat.startPage', v);
+    } catch {}
+    this.bump();
+  }
+
+  private saveLastPlace() {
+    if (!this.startApplied || this.status !== 'online' || !this.me) return;
+    if (this.section !== 'home' && this.section !== 'channels') return; // explore, admin…: not a place to come back to
+    try {
+      localStorage.setItem('xmppchat.lastPlace.' + this.me, JSON.stringify({ section: this.section, active: this.active }));
+    } catch {}
+  }
+
+  /** First login of the session: back where one was, or the rooms of the server (welcome room). */
+  async applyStartPage() {
+    let last: { section?: string; active?: string | null } | null = null;
+    try {
+      last = JSON.parse(localStorage.getItem('xmppchat.lastPlace.' + this.me) ?? 'null');
+    } catch {}
+    if (this.startPage === 'home') {
+      this.section = 'home';
+      this.bump();
+      return;
+    }
+    if (this.startPage === 'last' && last?.section === 'home') {
+      this.section = 'home';
+      if (last.active?.startsWith('dm:') || (last.active?.startsWith('room:') && this.rooms.has(last.active.slice(5)))) this.open(last.active);
+      else this.bump();
+      return;
+    }
+    this.section = 'channels';
+    this.bump();
+    await this.syncPublicRooms(); // every public room joined: the list is complete
+    if (this.section !== 'channels' || this.active) return; // the person already went somewhere
+    const usable = (key?: string | null) => !!key && key.startsWith('room:') && !!this.rooms.get(key.slice(5))?.joined && !this.rooms.get(key.slice(5))?.voice;
+    const welcome = this.welcomeRoom ? 'room:' + this.welcomeRoom : '';
+    const first = this.channelEntries().find((r) => !r.voice && r.joined);
+    const key = this.startPage === 'last' && last?.section === 'channels' && usable(last.active) ? last.active!
+      : usable(welcome) ? welcome : first ? 'room:' + first.jid : null;
+    if (key) this.open(key);
+  }
+
+  // ---------- invitation links (invitelinks.go) ----------
+
+  /** code of a link followed (/invite/CODE), kept until it is used after logging in */
+  pendingInvite = ((): string => {
+    if (typeof location === 'undefined') return '';
+    const v = new URLSearchParams(location.search).get('invite') ?? '';
+    try {
+      if (v) sessionStorage.setItem('xmppchat.invite', v);
+      return v || sessionStorage.getItem('xmppchat.invite') || '';
+    } catch {
+      return v;
+    }
+  })();
+
+  private clearPendingInvite() {
+    this.pendingInvite = '';
+    try {
+      sessionStorage.removeItem('xmppchat.invite');
+    } catch {}
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('invite')) history.replaceState(null, '', location.pathname);
+  }
+
+  /** What the login page says about the link: server, room, who invites. */
+  async inviteInfo(code: string): Promise<InviteInfo> {
+    try {
+      const r = await fetch('/invite-info?code=' + encodeURIComponent(code), { cache: 'no-store' });
+      return r.ok ? await r.json() : { valid: false };
+    } catch {
+      return { valid: false };
+    }
+  }
+
+  /** A link followed with an account: the room opens (a private group adds us as member). */
+  async redeemInvite(code: string) {
+    this.clearPendingInvite();
+    try {
+      const res = await this.client.conn.iq('set', this.client.conn.domain, x('redeem', { xmlns: INVITE_NS, token: code }));
+      const r = res.getElementsByTagNameNS(INVITE_NS, 'redeemed')[0];
+      const room = r?.getAttribute('room') ?? '';
+      if (!room) {
+        this.setSection('channels');
+        return;
+      }
+      const name = r?.getAttribute('name') || localPart(room);
+      const group = r?.getAttribute('group') === '1';
+      this.hiddenRooms.delete(room);
+      this.saveHiddenRooms();
+      if (group && !this.bookmarks.some((b) => b.jid === room)) await this.muc.addBookmark({ jid: room, name, nick: this.myNick(), autojoin: true }).catch(() => {});
+      await this.enterRoom(room, name);
+      this.section = group ? 'home' : 'channels';
+      this.open('room:' + room);
+      this.toast(t("Bienvenue dans « {name} »", { name }));
+    } catch (e: any) {
+      this.toast(t("Invitation : ") + (e?.text || e?.condition || e?.message || e));
+      void this.applyStartPage();
+    }
+  }
+
+  /** minutes: 0 = never expires; uses: 0 = no limit */
+  async createInvite(room: string, minutes: number, uses: number): Promise<MyInvite> {
+    const res = await this.client.conn.iq('set', this.client.conn.domain, x('create', { xmlns: INVITE_NS, room: room || undefined, minutes, uses }));
+    return parseInvite(res.getElementsByTagNameNS(INVITE_NS, 'invite')[0]!);
+  }
+
+  async myInvites(): Promise<MyInvite[]> {
+    const res = await this.client.conn.iq('get', this.client.conn.domain, x('list', { xmlns: INVITE_NS }));
+    return [...res.getElementsByTagNameNS(INVITE_NS, 'invite')].map(parseInvite);
+  }
+
+  async deleteInvite(token: string) {
+    await this.client.conn.iq('set', this.client.conn.domain, x('delete', { xmlns: INVITE_NS, token }));
+  }
+
   setSection(s: Section) {
     this.section = s;
+    this.saveLastPlace();
     if (s === 'admin') this.mobileChat = true;
     if (s === 'explore') this.showExplore(this.exploreService);
     if (s === 'channels') void this.syncPublicRooms();
@@ -2553,9 +2775,21 @@ export class AppStore {
   /** push-to-talk key held (or the on-screen button) */
   pttDown = false;
 
+  /** devices and quality used by every kind of call */
+  applyMediaPrefs() {
+    const v = this.voicePrefs;
+    setMediaPrefs({ cameraId: v.cameraId, quality: v.cameraQuality, micId: v.deviceId });
+  }
+
   saveVoicePrefs(p: Partial<VoicePrefs>) {
     this.voicePrefs = { ...this.voicePrefs, ...p };
     saveJSON('xmppchat.voice', this.voicePrefs);
+    this.applyMediaPrefs();
+    if ('cameraId' in p || 'cameraQuality' in p) {
+      // camera on during a call: the new one is used at once
+      const calls: any[] = [this.groupCall, this.call].filter(Boolean);
+      for (const c of calls) void c.switchCamera?.().catch((e: any) => this.toast(t("Caméra : ") + (e?.message ?? e)));
+    }
     const gc: any = this.groupCall;
     if (gc?.setGate) gc.setGate(this.voicePrefs.gate);
     if (gc) void gc.setMuted('audio', this.micShouldBeOff());

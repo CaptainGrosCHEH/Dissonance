@@ -31,6 +31,8 @@ encrypt their messages with **OMEMO**.
 **Chat**
 - Direct messages, invitation-only private groups, public rooms (all listed automatically), room
   categories, server-side history, search (accent-insensitive).
+- **Invitation links** (`/invite/CODE`, adjustable duration and uses), right-click menus on rooms
+  and on the server, opens on the welcome room and then where you left off.
 - Quoted replies, edit, delete for everyone, @mentions, reactions, custom emojis, stickers, GIFs,
   threads, pinned messages, polls.
 - “is typing…”, “Seen by” and “Read” (each user can turn them off).

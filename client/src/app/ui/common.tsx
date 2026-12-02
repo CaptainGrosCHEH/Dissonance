@@ -9,6 +9,8 @@ const paths: Record<string, string> = {
   refresh: 'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z',
   compass: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4 6-2.5 5.5L8 16l2.5-5.5z',
   plus: 'M12 5v14M5 12h14',
+  userPlus: 'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v2h12.5a6 6 0 0 1-.5-2.4c0-1.6.6-3 1.6-4.1-1.6-.4-3.4-.5-5.6-.5zm9 1v-3h-2v3h-3v2h3v3h2v-3h3v-2z',
+  link: 'M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a1 1 0 1 1 1.4 1.4l-3.5 3.5a1 1 0 0 1-1.4 0zM8.5 19.6a4.1 4.1 0 0 1-5.8-5.8l2.8-2.9a1 1 0 0 1 1.4 1.4l-2.8 2.9a2.1 2.1 0 1 0 2.9 2.9l2.9-2.8a1 1 0 0 1 1.4 1.4zm9.4-6.4a1 1 0 0 1-1.4-1.4l2.8-2.9a2.1 2.1 0 1 0-2.9-2.9l-2.9 2.8a1 1 0 0 1-1.4-1.4l2.9-2.8a4.1 4.1 0 0 1 5.8 5.8z',
   users: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-3 0-6 1.5-6 4v2h12v-2c0-2.5-3-4-6-4zm8 0c-.5 0-1 0-1.5.1 1.5 1 2.5 2.3 2.5 3.9v2h5v-2c0-2.5-3-4-6-4z',
   mic: 'M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z',
   micOff: 'M19 11a7 7 0 0 1-1.2 3.9l-1.4-1.4A5 5 0 0 0 17 11zM12 2a3 3 0 0 1 3 3v6l-6-6a3 3 0 0 1 3-3zM3 4.3 4.3 3 21 19.7 19.7 21l-4.2-4.2A7 7 0 0 1 13 17.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 7.3 4.4L9 10.2V11a3 3 0 0 0 4.4 2.6z',
@@ -166,9 +168,14 @@ export function NodeSlot({ node, className }: { node: HTMLElement | null; classN
 /** <video> bound to a MediaStream. */
 export function StreamVideo({ stream, muted = false, mirror = false, className }: { stream: MediaStream | null; muted?: boolean; mirror?: boolean; className?: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
+  const trackId = useRef('');
   useEffect(() => {
     const v = ref.current;
-    if (v && v.srcObject !== stream) {
+    const id = stream?.getVideoTracks()[0]?.id ?? '';
+    // another camera chosen during the call: same stream, new track
+    if (v && (v.srcObject !== stream || trackId.current !== id)) {
+      trackId.current = id;
+      v.srcObject = null;
       v.srcObject = stream;
       void v.play().catch(() => {});
     }

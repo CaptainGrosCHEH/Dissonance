@@ -29,6 +29,8 @@ ejabberd, jabber.fr…) et chiffrer leurs messages avec **OMEMO**.
 **Discussion**
 - Messages privés, groupes privés sur invitation, salons publics (tous affichés automatiquement),
   catégories de salons, historique côté serveur, recherche (accents ignorés).
+- **Liens d'invitation** (`/invite/CODE`, durée et utilisations réglables), clic droit sur les salons
+  et sur le serveur, ouverture sur le salon d'accueil puis reprise là où on était.
 - Répondre avec citation, modifier, supprimer pour tous, @mentions, réactions, émojis
   personnalisés, autocollants, GIF, fils de discussion, messages épinglés, sondages.
 - « en train d'écrire… », « Vu par » et « Lu » (désactivables par chacun).

@@ -257,6 +257,8 @@ func main() {
 	mux.HandleFunc("/media", srv.relay.handleMedia)
 	mux.HandleFunc("/config.json", srv.configHandler)
 	mux.HandleFunc("/register/captcha", srv.captchaHandler)
+	mux.HandleFunc("/invite/", srv.handleInviteLink)
+	mux.HandleFunc("/invite-info", srv.handleInviteInfo)
 	mux.HandleFunc("/metrics", srv.handleMetrics)
 	mux.HandleFunc("/status", srv.handleStatus)
 	mux.HandleFunc("/emojis.json", srv.handleEmojiList)

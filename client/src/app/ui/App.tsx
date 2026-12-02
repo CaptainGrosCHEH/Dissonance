@@ -8,6 +8,7 @@ import { PinsPanel, ThreadPanel } from './Chat';
 import { IncomingCall, Modals, Toasts } from './Modals';
 import { Sidebar } from './Sidebar';
 import { ContextMenu } from './People';
+import { RoomMenu } from './RoomMenu';
 import { Icon } from './common';
 import { t } from '../i18n';
 import { SetupWizard } from './Setup';
@@ -99,6 +100,7 @@ export function App() {
       <IncomingCall />
       <Modals />
       <ContextMenu />
+      <RoomMenu />
       <Toasts />
     </div>
   );

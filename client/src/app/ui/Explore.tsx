@@ -79,7 +79,7 @@ export function ExploreView() {
   const needle = q.trim().toLowerCase();
   let rooms = (dir?.rooms ?? []).filter((r) => {
     if (!needle) return true;
-    const c = store.roomCards.get(r.jid);
+    const c = store.roomCard(r.jid); // searching by description: every card of the server is needed
     return (r.name + ' ' + r.jid + ' ' + (c && c !== 'loading' ? c.desc + ' ' + c.subject : '')).toLowerCase().includes(needle);
   });
   const people = (jid: string) => {

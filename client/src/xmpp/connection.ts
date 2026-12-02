@@ -77,7 +77,7 @@ export class Connection extends Emitter<ConnEvents> {
     const local = opts.jid.slice(0, at).toLowerCase();
     this.domain = opts.jid.slice(at + 1).split('/')[0].toLowerCase();
 
-    const ws = new WebSocket(opts.service, 'xmpp');
+    const ws = new WebSocket(websocketURL(opts.service), 'xmpp');
     this.ws = ws;
     await new Promise<void>((resolve, reject) => {
       ws.addEventListener('open', () => resolve(), { once: true });
@@ -323,4 +323,19 @@ export class Connection extends Emitter<ConnEvents> {
     }
     this.onClose('déconnexion');
   }
+}
+
+/** "chat.example.org", "https://chat.example.org" or the full wss:// address: all lead to the WebSocket */
+export function websocketURL(raw: string): string {
+  let v = raw.trim();
+  if (/^wss?:\/\//i.test(v)) return v;
+  let secure = true;
+  const m = /^(https?):\/\//i.exec(v);
+  if (m) {
+    secure = m[1].toLowerCase() === 'https';
+    v = v.slice(m[0].length);
+  }
+  const [host, ...rest] = v.replace(/\/+$/, '').split('/');
+  const path = rest.length ? '/' + rest.join('/') : '/xmpp-websocket';
+  return (secure ? 'wss://' : 'ws://') + host + path;
 }

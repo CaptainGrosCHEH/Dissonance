@@ -3,11 +3,41 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les numéros suivent
 `majeure.mineure.correctif`.
 
+## 1.18 — 2026-12-02
+
+**Ajouté**
+- **Liens d'invitation** (`https://serveur/invite/CODE`) : « Inviter des gens » depuis un salon
+  (clic droit, bouton de l'en-tête) ou le serveur ; 7 jours et sans limite par défaut, réglables de
+  30 minutes à jamais et de 1 à 100 utilisations. Sans compte : inscription avec un encadré « X
+  t'invite à rejoindre #salon », même quand les inscriptions sont sur invitation ou avec question
+  anti-robots, puis arrivée dans le salon. Avec un compte : le salon s'ouvre (un groupe privé ajoute la
+  personne comme membre). Liste de ses liens et suppression ; Administration → Invitations montre
+  aussi l'auteur et le salon. Nouveau droit de groupe « Inviter des gens ».
+- **Clic droit sur les salons** : marquer comme lu, ouvrir / rejoindre, vocal, inviter, copier
+  l'adresse, paramètres, déplacer vers une catégorie, quitter, supprimer — selon les droits.
+- **Menu du serveur** : clic droit sur son icône dans la barre de gauche, ou clic sur son nom
+  au-dessus des salons (inviter, tout marquer comme lu, créer un salon ou une catégorie, identité du
+  serveur, administration).
+- **Ouverture sur les salons du serveur** : première connexion dans le **salon d'accueil** (réglable
+  par l'administration), puis reprise là où on était. Réglage « À l'ouverture de Dissonance » :
+  dernier endroit, salons du serveur ou messages privés.
+
+**Modifié**
+- **Identité du serveur** devient une page à part de l'administration (nom, description, icône qui
+  remplace le #, salon d'accueil), accessible aussi depuis le menu du serveur.
+- Les entrées « danger » des menus (Bloquer, Quitter, Supprimer) ne sont plus affichées sur fond
+  rouge en permanence.
+
 ## 1.17 — 2026-12-01
 
 Les numéros 1.14 à 1.16 n'ont pas été publiés séparément : leurs changements sont regroupés ici.
 
 **Ajouté**
+- **Réglages de la caméra** (Paramètres → Voix et vidéo, ou la roue dentée de la barre d'appel) :
+  choix de la caméra, qualité (360p, 480p, 720p, 1080p), image de soi en miroir ou non, aperçu en
+  direct. Valables pour les appels à deux et les salons vocaux (relais et pair à pair) ; une autre
+  caméra ou une autre qualité est prise tout de suite, même en plein appel. Caméra débranchée : celle
+  par défaut est utilisée. Le micro choisi sert aussi aux appels à deux.
 - **Explorer dans la partie centrale** : les salons d'un serveur (celui-ci ou un autre) en cartes,
   avec description, nombre de personnes présentes, vocal, langue, mot de passe ; recherche par
   nom ou description, tri par fréquentation ou par nom, affichage par pages. Les serveurs déjà
@@ -74,6 +104,10 @@ Les numéros 1.14 à 1.16 n'ont pas été publiés séparément : leurs changeme
 - Appel pair à pair (mesh) : si la présence d'un participant dans le salon était renvoyée sans
   l'indication « dans l'appel » (salon rejoint de nouveau…), les autres le retiraient de l'appel ;
   l'application se réannonce désormais aussitôt.
+- Explorer : pendant une recherche par description, une mise à jour de la liste des salons (salon créé,
+  renommé…) faisait disparaître les cartes trouvées ; elles restent maintenant affichées.
+- Écran de connexion : le champ « Serveur (WebSocket) » accepte aussi l'adresse courte
+  (`chat.exemple.fr` ou `https://chat.exemple.fr`) ; l'adresse `wss://…/xmpp-websocket` en est déduite.
 - Intégration continue : le Prosody système démarré par le paquet occupait le port 5269 et
   empêchait le test de fédération de démarrer.
 

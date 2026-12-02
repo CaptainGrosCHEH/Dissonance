@@ -24,7 +24,7 @@ export interface AdminReport {
   id: string; stamp: string; reporter: string; reason: string; room: string; nick: string; jid: string; stanzaId: string;
   status: string; handled: string; text: string; body: string;
 }
-export interface AdminInvite { token: string; created: string; by: string; note: string; uses: number; expires: string; used: string[]; url: string }
+export interface AdminInvite { token: string; created: string; by: string; note: string; uses: number; expires: string; used: string[]; url: string; room: string; unlimited: boolean }
 export interface AdminRole { id: string; name: string; color: string; perms: string[]; members: string[] }
 export interface AdminUsage { user: string; bytes: number; files: number; quota: number }
 export interface AdminFile { id: string; user: string; name: string; type: string; size: number; created: string; url: string }
@@ -227,7 +227,7 @@ export class AdminClient {
   async invites(): Promise<AdminInvite[]> {
     return childrenOf(await this.call('get', 'invites'), 'invite').map((i) => {
       const a = (k: string) => i.getAttribute(k) ?? '';
-      return { token: a('token'), created: a('created'), by: a('by'), note: a('note'), uses: parseInt(a('uses'), 10) || 0, expires: a('expires'), used: a('used').split(' ').filter(Boolean), url: a('url') };
+      return { token: a('token'), created: a('created'), by: a('by'), note: a('note'), uses: parseInt(a('uses'), 10) || 0, expires: a('expires'), used: a('used').split(' ').filter(Boolean), url: a('url'), room: a('room'), unlimited: a('unlimited') === '1' };
     });
   }
   async createInvite(uses: number, days: number, note: string): Promise<string> {

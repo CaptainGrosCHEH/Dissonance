@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.17"
+const appVersion = "1.18"
 
 // counters since the start (Prometheus counters), next to the daily statistics.
 type counters struct {

@@ -57,7 +57,7 @@ func (srv *Server) configHandler(w http.ResponseWriter, r *http.Request) {
 		"version": appVersion, "source": srv.sourceURL, "defaultLanguage": srv.defaultLanguage(),
 		"emailVerification": srv.emailVerification() && srv.smtpConfigured(),
 		"passwordPolicy":    srv.passwordPolicy(), "setup": srv.setupPending(), "linkPreviews": srv.previewsOn(),
-		"serverName": srv.serverName(), "serverIcon": srv.serverIconURL(), "roomCreation": map[bool]string{true: "staff", false: "all"}[srv.setting("room_creation") == "staff"]}
+		"serverName": srv.serverName(), "serverIcon": srv.serverIconURL(), "welcomeRoom": srv.welcomeRoom(), "roomCreation": map[bool]string{true: "staff", false: "all"}[srv.setting("room_creation") == "staff"]}
 	srv.mu.Unlock()
 	if srv.pusher != nil {
 		cfg["vapidPublicKey"] = srv.pusher.publicB64

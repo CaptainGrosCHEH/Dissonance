@@ -62,6 +62,20 @@ export async function startEnv(opts = {}) {
   const browser = await chromium.launch({
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
   });
+  // the application opens on the rooms of the server (1.18); the tests written before expect the
+  // private messages, as the setting "À l'ouverture" chooses (invite-start.test.mjs tests the default)
+  if (!opts.realStart) {
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (o) => {
+      const c = await newContext(o);
+      await c.addInitScript(() => {
+        try {
+          if (!localStorage.getItem('xmppchat.startPage')) localStorage.setItem('xmppchat.startPage', 'home');
+        } catch {}
+      });
+      return c;
+    };
+  }
   const base = `http://localhost:${port}`;
   const env = {
     base,

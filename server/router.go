@@ -375,6 +375,8 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 		srv.handleAdminIQ(s, el, q)
 	case q.NS == nsBlocking:
 		srv.handleBlockingIQ(s, el, q)
+	case q.NS == nsInvite && to.Local == "":
+		srv.handleInviteIQ(s, el, q)
 	case q.NS == nsBot && to.Local == "":
 		srv.handleBotIQ(s, el, q)
 	case q.NS == nsPreview && q.Name == "preview" && typ == "get" && to.Local == "":
@@ -486,21 +488,30 @@ func (srv *Server) handleRegister(el *Elem, ip string) *Elem {
 				return withText(stanzaError(el, "modify", "not-acceptable"), err.Error())
 			}
 		}
+		invite := strings.TrimSpace(q.ChildText("invite", nsRegister))
+		if invite == "" {
+			invite = fields["invite"]
+		}
+		// an invitation link (invitelinks.go) replaces the question against robots
+		if mode != "invite" && invite != "" {
+			if srv.useInvite(invite, user) {
+				mode = "invited"
+			} else if mode == "captcha" {
+				return withText(stanzaError(el, "auth", "not-authorized"), "Code d'invitation invalide ou expiré.")
+			} else {
+				invite = ""
+			}
+		}
 		// anti-raid (automod.go): only invitations still work
-		if srv.lockedDown() && mode != "invite" {
+		if srv.lockedDown() && mode != "invite" && mode != "invited" {
 			return withText(stanzaError(el, "wait", "resource-constraint"), "Inscriptions suspendues pour le moment (afflux inhabituel de nouveaux comptes) : réessayez plus tard.")
 		}
-		invite := ""
 		switch mode {
 		case "captcha":
 			if !srv.checkCaptcha(fields["challenge"], fields["captcha"]) {
 				return withText(stanzaError(el, "modify", "not-acceptable"), "Réponse à la question incorrecte.")
 			}
 		case "invite":
-			invite = strings.TrimSpace(q.ChildText("invite", nsRegister))
-			if invite == "" {
-				invite = fields["invite"]
-			}
 			if !srv.useInvite(invite, user) {
 				return withText(stanzaError(el, "auth", "not-authorized"), "Code d'invitation invalide ou expiré.")
 			}

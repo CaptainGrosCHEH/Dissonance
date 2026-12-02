@@ -1,9 +1,10 @@
-// Voice and microphone settings: push-to-talk, microphone, noise suppression, noise gate,
-// sound of the shared screen.
+// Voice and video settings: push-to-talk, microphone, noise suppression, noise gate,
+// sound of the shared screen, camera (device, quality, mirror, preview).
 import { useEffect, useRef, useState } from 'react';
 import { store } from '../store';
-import { Modal } from './common';
+import { Icon, Modal } from './common';
 import { t } from '../i18n';
+import { openCamera } from '../../xmpp/media';
 
 const keyName = (code: string) => code.replace(/^Key/, '').replace(/^Digit/, '').replace('Space', t("Espace")).replace('Backquote', '²').replace(/^Control/, 'Ctrl ').replace(/^Shift/, t("Maj") + ' ').replace(/^Alt/, 'Alt ');
 export const pttKeyLabel = () => keyName(store.voicePrefs.pttKey);
@@ -49,13 +50,52 @@ function MicMeter({ deviceId, gate }: { deviceId: string; gate: number }) {
   );
 }
 
+/** Live picture of the chosen camera, only while asked (the camera light stays off otherwise). */
+function CameraPreview({ onDevices }: { onDevices: () => void }) {
+  const p = store.voicePrefs;
+  const [on, setOn] = useState(false);
+  const [err, setErr] = useState('');
+  const ref = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let track: MediaStreamTrack | null = null;
+    let gone = false;
+    setErr('');
+    void openCamera(p.cameraId).then((tr) => {
+      if (gone) return tr.stop();
+      track = tr;
+      if (ref.current) {
+        ref.current.srcObject = new MediaStream([tr]);
+        void ref.current.play().catch(() => {});
+      }
+      onDevices(); // names of the cameras are readable once one was allowed
+    }).catch((e: any) => setErr(e?.name === 'NotAllowedError' ? t("Accès à la caméra refusé : autorisez-le dans le navigateur.") : t("Caméra indisponible : ") + (e?.message ?? e)));
+    return () => {
+      gone = true;
+      track?.stop();
+    };
+  }, [on, p.cameraId, p.cameraQuality]);
+  return (
+    <div className="camera-preview">
+      {on ? <video ref={ref} className={'camera-preview-video' + (p.mirror ? ' mirror' : '')} autoPlay playsInline muted /> : <div className="camera-preview-video off"><Icon name="video" size={32} /></div>}
+      {err ? <p className="error small">{err}</p> : null}
+      <button type="button" className="small-btn" onClick={() => setOn(!on)}>{on ? t("Arrêter l’aperçu") : t("Tester la caméra")}</button>
+    </div>
+  );
+}
+
 export function VoiceSettings() {
   const p = store.voicePrefs;
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [capturing, setCapturing] = useState(false);
+  const listDevices = () => void navigator.mediaDevices?.enumerateDevices().then(setDevices).catch(() => {});
   useEffect(() => {
-    void navigator.mediaDevices?.enumerateDevices().then((d) => setDevices(d.filter((x) => x.kind === 'audioinput'))).catch(() => {});
+    listDevices();
+    navigator.mediaDevices?.addEventListener?.('devicechange', listDevices);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', listDevices);
   }, []);
+  const mics = devices.filter((x) => x.kind === 'audioinput');
+  const cams = devices.filter((x) => x.kind === 'videoinput');
   useEffect(() => {
     if (!capturing) return;
     const on = (e: KeyboardEvent) => {
@@ -69,11 +109,11 @@ export function VoiceSettings() {
   const close = () => (store.modal = null, store.bump());
   const gates: [number, string][] = [[0, t("désactivée")], [0.005, t("légère")], [0.015, 'moyenne'], [0.04, 'forte']];
   return (
-    <Modal title={t("Voix et micro")} onClose={close}>
+    <Modal title={t("Voix et vidéo")} onClose={close}>
       <div className="voice-settings">
         <label>{t("Micro")}<select name="mic" value={p.deviceId} onChange={(e: any) => store.saveVoicePrefs({ deviceId: e.target.value })}>
             <option value="">{t("par défaut")}</option>
-            {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || t("Micro {0}", { 0: i + 1 })}</option>)}
+            {mics.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || t("Micro {0}", { 0: i + 1 })}</option>)}
           </select>
         </label>
         <fieldset className="radio-list">
@@ -100,7 +140,24 @@ export function VoiceSettings() {
         </label>
         <MicMeter deviceId={p.deviceId} gate={p.gate} />
         <label className="check"><input type="checkbox" checked={p.screenAudio} onChange={(e: any) => store.saveVoicePrefs({ screenAudio: e.target.checked })} />{" "}{t("Partager aussi le son de l’écran (onglet ou écran entier selon le navigateur)")}</label>
-        <p className="muted small">{t("Les réglages du micro s’appliquent à la prochaine connexion à un salon vocal. Le volume de chaque personne se règle d’un clic droit sur elle.")}</p>
+        <fieldset className="radio-list camera-settings">
+          <legend>{t("Caméra")}</legend>
+          <label>{t("Appareil")}<select name="camera" value={p.cameraId} onChange={(e: any) => store.saveVoicePrefs({ cameraId: e.target.value })}>
+              <option value="">{t("par défaut")}</option>
+              {cams.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || t("Caméra {0}", { 0: i + 1 })}</option>)}
+            </select>
+          </label>
+          <label>{t("Qualité")}<select name="camera-quality" value={p.cameraQuality} onChange={(e: any) => store.saveVoicePrefs({ cameraQuality: e.target.value })}>
+              <option value="low">{t("Économe (360p, connexion lente)")}</option>
+              <option value="medium">{t("Normale (480p)")}</option>
+              <option value="high">{t("Haute (720p)")}</option>
+              <option value="full">{t("Très haute (1080p, appels à deux)")}</option>
+            </select>
+          </label>
+          <label className="check"><input type="checkbox" name="mirror" checked={p.mirror} onChange={(e: any) => store.saveVoicePrefs({ mirror: e.target.checked })} />{" "}{t("Me voir comme dans un miroir (les autres me voient à l’endroit)")}</label>
+          <CameraPreview onDevices={listDevices} />
+        </fieldset>
+        <p className="muted small">{t("Les réglages du micro s’appliquent à la prochaine connexion à un salon vocal ; une autre caméra est utilisée tout de suite, même en plein appel. Le volume de chaque personne se règle d’un clic droit sur elle.")}</p>
         <div className="modal-foot"><button className="primary" onClick={close}>{t("Fermer")}</button></div>
       </div>
     </Modal>

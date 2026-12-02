@@ -578,7 +578,7 @@ function CallView() {
           </div>
         )}
         {call.screenOn && call.screenTrack ? <StreamVideo stream={call.screenTrack} muted className="local-video" />
-          : call.localStream?.getVideoTracks().length ? <StreamVideo stream={call.localStream} muted mirror className="local-video" /> : null}
+          : call.localStream?.getVideoTracks().length ? <StreamVideo stream={call.localStream} muted mirror={store.voicePrefs.mirror} className="local-video" /> : null}
         <div className="call-state">{name} — {stateLabel[call.state]}</div>
       </div>
       <div className="call-ctrls">
@@ -595,6 +595,7 @@ function CallView() {
             <Icon name="screen" />
           </button>
         ) : null}
+        <button className="round-btn" onClick={() => (store.modal = { kind: 'voice' }, store.bump())} aria-label={t("Voix et vidéo")} title={t("Voix et vidéo")}><Icon name="gear" /></button>
         <button className="round-btn hang" onClick={() => call.hangup()} aria-label={t("Raccrocher")}><Icon name="hangup" /></button>
       </div>
     </div>
@@ -610,7 +611,7 @@ function VoiceGrid({ room, big }: { room: string; big?: boolean }) {
     <div className={'voice-grid' + (big ? ' big' : '')} data-count={peers.length + 1}>
       <div className={'tile' + (gc.speaking ? ' speaking' : '') + ((gc as any).screenOn ? ' screen' : '')}>
         {(gc as any).screenOn && (gc as any).screenTrack ? <StreamVideo stream={(gc as any).screenTrack} muted className="tile-video contain" />
-          : gc.videoOn && gc.localStream ? <StreamVideo stream={gc.localStream} muted mirror className="tile-video" /> : <PersonAvatar jid={store.me} name={meta?.nick ?? store.myNick()} size={64} />}
+          : gc.videoOn && gc.localStream ? <StreamVideo stream={gc.localStream} muted mirror={store.voicePrefs.mirror} className="tile-video" /> : <PersonAvatar jid={store.me} name={meta?.nick ?? store.myNick()} size={64} />}
         <span className="tile-name">{t("{nick} (vous)", { nick: meta?.nick ?? store.myNick() })}{(gc as any).screenOn ? t(" — partage d’écran") : ''}{!gc.audioOn ? ' 🔇' : ''}</span>
       </div>
       {peers.map((p) => (
@@ -697,7 +698,7 @@ function VoiceChannelView({ c, title }: { c: Conversation; title: string }) {
                 <button className={'round-btn' + (gc.videoOn && !(gc as any).screenOn ? ' on' : '')} onClick={() => void gc.setMuted('video', gc.videoOn && !(gc as any).screenOn).then(() => store.bump())} aria-label={gc.videoOn && !(gc as any).screenOn ? t("Couper la caméra") : t("Activer la caméra")} title={t("Caméra")}>
                   <Icon name={gc.videoOn && !(gc as any).screenOn ? 'video' : 'videoOff'} />
                 </button>
-                <button className="round-btn" onClick={() => (store.modal = { kind: 'voice' }, store.bump())} aria-label={t("Voix et micro")} title={t("Voix et micro")}><Icon name="gear" /></button>
+                <button className="round-btn" onClick={() => (store.modal = { kind: 'voice' }, store.bump())} aria-label={t("Voix et vidéo")} title={t("Voix et vidéo")}><Icon name="gear" /></button>
                 <button disabled={(gc as any).canSpeak === false} className={'round-btn' + ((gc as any).screenOn ? ' on' : '')} onClick={() => void store.toggleScreen()} aria-label={(gc as any).screenOn ? t("Arrêter le partage d’écran") : t("Partager l’écran")} title={(gc as any).screenOn ? t("Arrêter le partage d’écran") : t("Partager l’écran")}>
                   <Icon name="screen" />
                 </button>
@@ -790,6 +791,7 @@ export function Chat() {
             <>
               {/* voice only in private groups: a public text room stays text (voice rooms are separate) */}
               {room?.membersOnly ? <button className={'icon-btn' + (inVoiceHere ? ' on' : '')} onClick={() => (inVoiceHere ? store.leaveVoice() : void store.joinVoice(c.jid))} title={inVoiceHere ? t("Quitter le vocal") : t("Rejoindre le vocal")} aria-label={inVoiceHere ? t("Quitter le vocal") : t("Rejoindre le vocal")}><Icon name="speaker" /></button> : null}
+              {store.canInvite && !store.isRemoteRoom(c.jid) && (!room?.membersOnly || room.affiliation === 'owner' || room.affiliation === 'admin') ? <button className="icon-btn" onClick={() => (store.modal = { kind: 'inviteLink', data: c.jid }, store.bump())} title={t("Inviter des gens")} aria-label={t("Inviter des gens")}><Icon name="userPlus" /></button> : null}
               <button className="icon-btn" onClick={() => (store.modal = { kind: 'roomSettings', data: c.jid }, store.bump())} title={t("Paramètres du salon")} aria-label={t("Paramètres du salon")}><Icon name="gear" /></button>
               <button className={'icon-btn' + (store.showMembers ? ' on' : '')} onClick={() => (store.search = null, store.showMembers = !store.showMembers, store.bump())} title={t("Membres")} aria-label={t("Afficher les membres")}><Icon name="users" /></button>
             </>

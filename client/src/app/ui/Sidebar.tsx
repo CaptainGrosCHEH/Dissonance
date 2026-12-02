@@ -5,6 +5,7 @@ import { PersonAvatar, personHandlers } from './People';
 import { AdminNav } from './Admin';
 import { t, tn } from '../i18n';
 import { ExploreNav, ServerIcon } from './Explore';
+import { roomMenuHandlers } from './RoomMenu';
 
 function Rail() {
   const unread = (kind: 'home' | 'channels') =>
@@ -28,11 +29,11 @@ function Rail() {
       {item('home', 'home', t("Messages privés et groupes"))}
       <div className="rail-sep" />
       {store.serverIcon ? (
-        <button className={'rail-btn server' + (store.section === 'channels' ? ' active' : '')} onClick={() => store.setSection('channels')} title={t("Salons")} aria-label={t("Salons")}>
+        <button className={'rail-btn server' + (store.section === 'channels' ? ' active' : '')} onClick={() => store.setSection('channels')} onContextMenu={(e: any) => store.openRoomMenu(e, 'server')} title={t("Salons")} aria-label={t("Salons")}>
           <img className="server-icon" src={store.serverIcon} alt="" width={48} height={48} />
           {unread('channels') ? <span className="badge">{unread('channels')}</span> : null}
         </button>
-      ) : item('channels', 'hash', t("Salons"))}
+      ) : <span className="rail-wrap" onContextMenu={(e: any) => store.openRoomMenu(e, 'server')}>{item('channels', 'hash', t("Salons"))}</span>}
       {store.remoteServers().map(([service, rooms]) => {
         const n = rooms.filter((r) => (store.conversations.get('room:' + r.jid)?.unread ?? 0) > 0).length;
         const name = store.serverInfo(service).name;
@@ -63,7 +64,7 @@ function Rail() {
 function ConvItem({ convKey, title, sub, avatarId, show, icon, voice }: { convKey: string; title: string; sub?: string; avatarId: string; show?: any; icon?: string; voice?: boolean }) {
   const c = store.conversations.get(convKey);
   const active = store.active === convKey;
-  const person = convKey.startsWith('dm:') ? personHandlers({ jid: avatarId }) : {};
+  const person = convKey.startsWith('dm:') ? personHandlers({ jid: avatarId }) : convKey.startsWith('room:') ? roomMenuHandlers(convKey.slice(5)) : {};
   return (
     <button className={'conv-item' + (active ? ' active' : '') + (c?.unread ? ' unread' : '')} onClick={() => store.open(convKey)} data-conv={convKey} {...person}>
       {icon ? <span className="conv-icon"><Icon name={icon} size={20} /></span> : <PersonAvatar jid={avatarId} name={title} size={32} show={show} />}
@@ -113,7 +114,7 @@ function VoiceChannel({ jid, name, joined = true }: { jid: string; name: string;
   return (
     <div className="voice-channel" data-voice={jid}>
       <button className={'conv-item voice-item' + (here ? ' connected' : '') + (store.active === 'room:' + jid ? ' active' : '') + (c?.unread ? ' unread' : '')}
-        data-conv={'room:' + jid} aria-label={t("Salon vocal {name}", { name })} title={here ? t("Vous êtes connecté — cliquer pour afficher") : t("Cliquer pour rejoindre")}
+        data-conv={'room:' + jid} {...roomMenuHandlers(jid)} aria-label={t("Salon vocal {name}", { name })} title={here ? t("Vous êtes connecté — cliquer pour afficher") : t("Cliquer pour rejoindre")}
         onClick={async () => {
           if (!joined) await store.enterRoom(jid, name);
           else store.open('room:' + jid);
@@ -262,7 +263,7 @@ function ChannelList() {
     </div>
   ) : (
     <div key={r.jid} {...drag(r)} className="not-joined">
-      <button className="conv-item" onClick={() => void store.enterRoom(r.jid, r.name)} data-conv={'room:' + r.jid} title={t("Rejoindre le salon")}>
+      <button className="conv-item" onClick={() => void store.enterRoom(r.jid, r.name)} data-conv={'room:' + r.jid} title={t("Rejoindre le salon")} {...roomMenuHandlers(r.jid)}>
         <span className="conv-icon"><Icon name="hash" size={20} /></span>
         <span className="conv-text"><span className="conv-title">{r.name}</span></span>
       </button>
@@ -385,7 +386,15 @@ export function Sidebar() {
     <>
       <Rail />
       <aside className="sidebar">
-        <header className="side-head">{titles[store.section]}</header>
+        {store.section === 'channels' ? (
+          <header className="side-head">
+            <button className="server-head" onClick={(e: any) => { const r = e.currentTarget.getBoundingClientRect(); store.openRoomMenu({ clientX: r.left + 8, clientY: r.bottom + 4 }, 'server'); }}
+              onContextMenu={(e: any) => store.openRoomMenu(e, 'server')} aria-haspopup="menu" aria-label={t("Menu du serveur {name}", { name: titles.channels })}>
+              <span className="server-head-name">{titles.channels}</span><span className="chevron open">›</span>
+            </button>
+            {store.canInvite ? <button className="icon-btn small" onClick={() => (store.modal = { kind: 'inviteLink', data: '' }, store.bump())} aria-label={t("Inviter des gens")} title={t("Inviter des gens")}><Icon name="userPlus" size={18} /></button> : null}
+          </header>
+        ) : <header className="side-head">{titles[store.section]}</header>}
         {store.section === 'home' ? <HomeList /> : store.section === 'channels' ? <ChannelList /> : store.section === 'admin' ? <AdminNav /> : store.section === 'remote' ? <RemoteServerList /> : <ExploreNav />}
         <VoicePanel />
         <UserPanel />

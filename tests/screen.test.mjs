@@ -112,6 +112,7 @@ test('appel vidéo 1-à-1 : partage d’écran à la place de la caméra', async
   await sleep(800);
   await shot(bob, 'ecran-2-appel');
   await alice.locator('.call-view').getByRole('button', { name: 'Arrêter le partage d’écran' }).click();
-  await bob.waitForFunction((w) => document.querySelector('.remote-video')?.videoWidth === w, camWidth, { timeout: 15000 });
+  // the camera again (its size varies with the bandwidth estimate, but stays below the 1280 px screen)
+  await bob.waitForFunction(() => { const w = document.querySelector('.remote-video')?.videoWidth; return w > 0 && w < 1280; }, null, { timeout: 15000 });
   await alice.getByRole('button', { name: 'Raccrocher' }).click();
 });

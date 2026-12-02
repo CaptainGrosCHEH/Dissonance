@@ -613,8 +613,15 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 	case q.Name == "invites" && typ == "get":
 		res := E("invites", nsAdmin)
 		for _, inv := range srv.invites() {
-			res.Add(E("invite", nsAdmin, "token", inv.Token, "created", inv.Created, "by", inv.By, "note", inv.Note,
-				"uses", strconv.Itoa(inv.Uses), "expires", inv.Expires, "used", strings.Join(inv.Used, " "), "url", srv.publicURL+"/?invite="+inv.Token))
+			e := E("invite", nsAdmin, "token", inv.Token, "created", inv.Created, "by", inv.By, "note", inv.Note,
+				"uses", strconv.Itoa(inv.Uses), "expires", inv.Expires, "used", strings.Join(inv.Used, " "), "url", srv.inviteURL(inv.Token))
+			if inv.Unlimited {
+				e.SetAttr("unlimited", "1")
+			}
+			if inv.Room != "" {
+				e.SetAttr("room", inv.Room+"@"+srv.mucDomain)
+			}
+			res.Add(e)
 		}
 		s.SendElem(iqResult(el, srv.domain).Add(res))
 
@@ -629,7 +636,7 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 		}
 		srv.saveInvites(append(srv.invites(), inv))
 		act(fmt.Sprintf("invitation créée (%d utilisation(s))", uses))
-		ok(E("invite", nsAdmin, "token", inv.Token, "url", srv.publicURL+"/?invite="+inv.Token))
+		ok(E("invite", nsAdmin, "token", inv.Token, "url", srv.inviteURL(inv.Token)))
 
 	case q.Name == "server-icon" && typ == "set": // icon of the server: an uploaded picture, or "" to remove it
 		if u := q.Attr("url"); u == "" {
@@ -912,6 +919,7 @@ var adminSettingDefs = []settingDef{
 	{key: "link_previews", kind: "choice", choices: []string{"0", "1"}},
 	{key: "server_name", kind: "text"},
 	{key: "server_description", kind: "text"},
+	{key: "welcome_room", kind: "text"},
 	{key: "room_creation", kind: "choice", choices: []string{"all", "staff"}},
 	{key: "participants_days", kind: "choice", choices: []string{"0", "7", "30", "90", "180", "365", "off"}},
 	{key: "automod", kind: "choice", choices: []string{"0", "1"}},
@@ -996,6 +1004,15 @@ func (srv *Server) applyAdminSetting(key, value string) error {
 			}
 			if key == "server_description" {
 				value = trimLen(value, 200)
+			}
+			if key == "welcome_room" { // a public room of this server, or "" (the first text room)
+				value = strings.ToLower(strings.TrimSpace(value))
+				if i := strings.IndexByte(value, '@'); i >= 0 {
+					value = value[:i]
+				}
+				if r := srv.store.Rooms[value]; value != "" && (r == nil || !r.Config.Public || r.Config.MembersOnly) {
+					return fmt.Errorf("%s : salon public introuvable", key)
+				}
 			}
 			srv.setSetting(key, value)
 		}

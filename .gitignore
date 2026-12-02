@@ -9,6 +9,7 @@
 !/server/web/.gitkeep
 /server/loadtest
 /server/xmppd
+/server/xmppchat
 __pycache__/
 
 # Données et secrets d'une installation : ne jamais publier

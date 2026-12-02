@@ -8,7 +8,7 @@ import { AdminEmojis } from './AdminEmojis';
 import { AdminBots } from './Bots';
 import { locale, N_, t, tj, tn } from '../i18n';
 
-export type AdminPage = 'dashboard' | 'users' | 'sessions' | 'reports' | 'rooms' | 'invites' | 'roles' | 'security' | 'automod' | 'bots' | 'settings' | 'mail' | 'emojis' | 'announce' | 'files' | 'logs' | 'audit' | 'backup' | 'languages';
+export type AdminPage = 'identity' | 'dashboard' | 'users' | 'sessions' | 'reports' | 'rooms' | 'invites' | 'roles' | 'security' | 'automod' | 'bots' | 'settings' | 'mail' | 'emojis' | 'announce' | 'files' | 'logs' | 'audit' | 'backup' | 'languages';
 /** perm: right needed ('*' = administrators, 'any' = every server role) */
 export const ADMIN_PAGES: { id: AdminPage; label: string; icon: string; group: string; perm: string }[] = [
   { id: 'dashboard', label: N_("Tableau de bord"), icon: 'signal', group: N_("Vue d’ensemble"), perm: 'any' },
@@ -18,6 +18,7 @@ export const ADMIN_PAGES: { id: AdminPage; label: string; icon: string; group: s
   { id: 'rooms', label: N_("Salons et groupes"), icon: 'hash', group: N_("Communauté"), perm: 'rooms' },
   { id: 'invites', label: N_("Invitations"), icon: 'plus', group: N_("Communauté"), perm: 'invites' },
   { id: 'announce', label: N_("Annonce"), icon: 'bell', group: N_("Communauté"), perm: 'announce' },
+  { id: 'identity', label: N_("Identité du serveur"), icon: 'home', group: N_("Configuration"), perm: '*' },
   { id: 'roles', label: N_("Groupes et permissions"), icon: 'key', group: N_("Configuration"), perm: '*' },
   { id: 'security', label: N_("Sécurité et anti-abus"), icon: 'shield', group: N_("Configuration"), perm: '*' },
   { id: 'automod', label: N_("Modération automatique"), icon: 'flag', group: N_("Configuration"), perm: '*' },
@@ -36,7 +37,7 @@ const pageAllowed = (p: { perm: string }) => (p.perm === '*' ? store.adminPerms.
 const PERM_LABELS: Record<string, string> = {
   // community
   view: N_("Voir les salons"), send: N_("Écrire dans les salons"), attach: N_("Envoyer des fichiers"), voice: N_("Rejoindre les vocaux"), speak: N_("Parler dans les vocaux"),
-  create_rooms: N_("Créer des salons publics"), create_groups: N_("Créer des groupes privés"),
+  create_rooms: N_("Créer des salons publics"), create_groups: N_("Créer des groupes privés"), invite: N_("Inviter des gens (liens d’invitation)"),
   // administration
   moderate: N_("Modérer tous les salons publics (supprimer des messages, exclure, rendre muet)"),
   rooms: N_("Gérer les salons (créer, modifier, supprimer, catégories, permissions) et les modérer"),
@@ -358,6 +359,48 @@ function ServerIdentity() {
   );
 }
 
+/** Name, icon, description and welcome room: what members and other servers see first. */
+function Identity() {
+  const { data, err } = useLoad(() => store.admin.settings());
+  const [f, setF] = useState<{ server_name: string; server_description: string; welcome_room: string } | null>(null);
+  useEffect(() => {
+    if (data) setF({ server_name: data.extra.server_name ?? '', server_description: data.extra.server_description ?? '', welcome_room: data.extra.welcome_room ?? '' });
+  }, [data]);
+  if (err) return <p className="error">{err}</p>;
+  if (!f) return <p className="muted">{t("Chargement…")}</p>;
+  const rooms = store.channelEntries().filter((r) => !r.voice && !store.isRemoteRoom(r.jid));
+  const welcome = f.welcome_room && !f.welcome_room.includes('@') ? f.welcome_room + '@' + store.muc.service : f.welcome_room;
+  return (
+    <form className="admin-form" onSubmit={(e: Event) => {
+      e.preventDefault();
+      void run(async () => {
+        await store.admin.saveSettings({ extra: { server_name: f.server_name.trim(), server_description: f.server_description.trim(), welcome_room: f.welcome_room } });
+        await store.refreshServerConfig();
+      }, t("Identité enregistrée"));
+    }}>
+      <fieldset>
+        <legend>{t("Icône du serveur")}</legend>
+        <ServerIdentity />
+        <p className="muted small">{t("Elle remplace le # dans la barre de gauche, et s’affiche dans Explorer et sur les autres serveurs Dissonance.")}</p>
+      </fieldset>
+      <fieldset>
+        <legend>{t("Nom et description")}</legend>
+        <label>{t("Nom du serveur")}<input name="server-name" maxLength={40} value={f.server_name} placeholder={store.client.conn.domain} onInput={(e: any) => setF({ ...f, server_name: e.target.value })} /></label>
+        <label>{t("Description (affichée dans Explorer, ici et sur les autres serveurs Dissonance)")}<input name="server-description" maxLength={200} value={f.server_description} onInput={(e: any) => setF({ ...f, server_description: e.target.value })} /></label>
+      </fieldset>
+      <fieldset>
+        <legend>{t("Salon d’accueil")}</legend>
+        <label>{t("Salon ouvert à la première connexion (et après un lien d’invitation vers le serveur)")}<select name="welcome-room" value={welcome} onChange={(e: any) => setF({ ...f, welcome_room: e.target.value })}>
+            <option value="">{t("le premier salon textuel de la liste")}</option>
+            {rooms.map((r) => <option key={r.jid} value={r.jid}>#{r.name}</option>)}
+          </select>
+        </label>
+      </fieldset>
+      <div className="modal-foot"><button className="primary">{t("Enregistrer")}</button></div>
+    </form>
+  );
+}
+
 function Settings() {
   const { data, err } = useLoad(() => store.admin.settings());
   const [s, setS] = useState<AdminSettings | null>(null);
@@ -370,15 +413,9 @@ function Settings() {
       e.preventDefault();
       const { registration: _r, ...rest } = s;
       void run(async () => (setS(await store.admin.saveSettings({ ...rest, extra: { archive_days: s.extra.archive_days ?? '', archive_user_max: s.extra.archive_user_max ?? '', archive_room_max: s.extra.archive_room_max ?? '', metrics_token: s.extra.metrics_token ?? '', link_previews: s.extra.link_previews ?? '',
-        server_name: s.extra.server_name ?? '', server_description: s.extra.server_description ?? '', participants_days: s.extra.participants_days || '0' } })), await store.refreshServerConfig()), t("Paramètres enregistrés"));
+        participants_days: s.extra.participants_days || '0' } })), await store.refreshServerConfig()), t("Paramètres enregistrés"));
     }}>
-      <fieldset>
-        <legend>{t("Identité du serveur")}</legend>
-        <ServerIdentity />
-        <label>{t("Nom du serveur")}<input name="server-name" maxLength={40} value={s.extra.server_name ?? ''} placeholder={store.client.conn.domain} onInput={(e: any) => setX('server_name', e.target.value)} /></label>
-        <label>{t("Description (affichée dans Explorer, ici et sur les autres serveurs Dissonance)")}<input name="server-description" maxLength={200} value={s.extra.server_description ?? ''} onInput={(e: any) => setX('server_description', e.target.value)} /></label>
-
-      </fieldset>
+      <p className="muted">{t("Le nom, l’icône et le salon d’accueil du serveur sont dans")}{" "}<button type="button" className="link" onClick={() => store.openAdmin('identity')}>{t("Identité du serveur")}</button>.</p>
       <fieldset>
         <legend>{t("Membres hors ligne des salons publics")}</legend>
         <label>{t("Les personnes non connectées restent dans la liste des membres")}<select name="participants-days" value={s.extra.participants_days || '0'} onChange={(e: any) => setX('participants_days', e.target.value)}>
@@ -682,18 +719,20 @@ function Invites() {
         <button className="primary">{t("Créer")}</button>
       </form>
       {last ? <p className="created-pw" role="status">{t("Lien à envoyer :")}{" "}<code data-testid="invite-url">{last}</code> <button className="small-btn" onClick={() => void navigator.clipboard?.writeText(last)}>{t("Copier")}</button></p> : null}
-      <p className="muted small">{t("Les liens d’invitation permettent de créer un compte même quand les inscriptions sont fermées ou réservées aux invitations.")}</p>
+      <p className="muted small">{t("Les liens d’invitation permettent de créer un compte même quand les inscriptions sont réservées aux invitations. Les membres qui en ont le droit (Groupes et permissions → « Inviter des gens ») créent aussi les leurs depuis un salon : ils apparaissent ici, avec leur auteur et leur salon.")}</p>
       {err ? <p className="error">{err}</p> : null}
       <div className="table-wrap">
         <table className="admin-table">
-          <thead><tr><th>{t("Lien")}</th><th>{t("Note")}</th><th>{t("Restantes")}</th><th>{t("Expire")}</th><th>{t("Utilisée par")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("Lien")}</th><th>{t("Par")}</th><th>{t("Salon")}</th><th>{t("Note")}</th><th>{t("Restantes")}</th><th>{t("Expire")}</th><th>{t("Utilisée par")}</th><th></th></tr></thead>
           <tbody>
             {data?.map((i) => (
               <tr key={i.token}>
                 <td className="small"><code>{i.url}</code></td>
+                <td className="small">{i.by}</td>
+                <td className="small">{i.room ? '#' + (store.rooms.get(i.room)?.name ?? i.room.split('@')[0]) : '—'}</td>
                 <td>{i.note}</td>
-                <td>{i.uses}</td>
-                <td className="small">{i.expires ? when(i.expires) : 'jamais'}</td>
+                <td>{i.unlimited ? '∞' : i.uses}</td>
+                <td className="small">{i.expires ? when(i.expires) : t("jamais")}</td>
                 <td className="small">{i.used.join(', ')}</td>
                 <td className="row-actions">
                   <button className="small-btn" onClick={() => void navigator.clipboard?.writeText(i.url).then(() => store.toast(t("Lien copié")))}>{t("Copier")}</button>
@@ -907,7 +946,7 @@ export function AdminView() {
   const page = ADMIN_PAGES.find((p) => p.id === store.adminPage && pageAllowed(p)) ? store.adminPage : 'dashboard';
   const title = t(ADMIN_PAGES.find((p) => p.id === page)?.label ?? '');
   const body = {
-    dashboard: <Dashboard />, users: <Users />, sessions: <Sessions />, reports: <Reports />, rooms: <Rooms />, invites: <Invites />, security: <Security />, automod: <AutoMod />, bots: <AdminBots />,
+    identity: <Identity />, dashboard: <Dashboard />, users: <Users />, sessions: <Sessions />, reports: <Reports />, rooms: <Rooms />, invites: <Invites />, security: <Security />, automod: <AutoMod />, bots: <AdminBots />,
     settings: <Settings />, mail: <Mail />, emojis: <AdminEmojis />, roles: <Roles />, announce: <Announce />, files: <Files />, logs: <Logs />, audit: <Audit />, backup: <Backup />, languages: <Languages />,
   }[page];
   return (

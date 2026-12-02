@@ -31,6 +31,14 @@ salon vocal. Le type « vocal » est une option du salon côté serveur (`x-xmpp
 conservée en JSON, SQLite et MariaDB) ; les autres clients XMPP y voient un salon normal. Les salons
 textuels et les groupes privés gardent leur bouton « Rejoindre le vocal » dans l'en-tête.
 
+**Voix et vidéo** (Paramètres → Voix et vidéo → Régler, ou la roue dentée de la barre d'appel) :
+micro, mode de transmission (micro ouvert ou appuyer pour parler), traitement du micro, porte de
+bruit, son de l'écran partagé, et la **caméra** : appareil, qualité (Économe 360p, Normale 480p par
+défaut, Haute 720p, Très haute 1080p pour les appels à deux), image de soi en miroir, bouton « Tester
+la caméra » pour un aperçu. Changer de caméra ou de qualité en plein appel la remplace aussitôt ;
+une caméra débranchée laisse place à celle par défaut. Dans les salons vocaux passant par le relais du
+serveur, l'image envoyée fait 640 px de large (1280 px en Haute et Très haute).
+
 **Installable (PWA)** sur Windows, Linux, macOS, Android et iOS : manifest, icônes, service
 worker (l'application s'ouvre même hors ligne et se met à jour toute seule).
 - Windows / Linux / macOS : Chrome ou Edge → icône « Installer » dans la barre d'adresse
@@ -171,8 +179,10 @@ Exemples :
 
 ## Identité du serveur et création des salons
 
-Administration → Paramètres généraux → **Identité du serveur** : nom (40 caractères), description
-et icône (recadrée en 256 × 256). Elles s'affichent dans la barre de gauche, dans Explorer, et sur
+Administration → Configuration → **Identité du serveur** (aussi par un clic droit sur l'icône du
+serveur dans la barre de gauche, ou sur son nom au-dessus des salons) : nom (40 caractères),
+description, icône (recadrée en 256 × 256) et **salon d'accueil**. L'icône remplace le # de la barre
+de gauche. Elles s'affichent dans la barre de gauche, dans Explorer, et sur
 les **autres serveurs Dissonance** : leurs utilisateurs voient ce nom et cette icône à côté de vos
 salons (champ `FORM_TYPE = urn:xmppchat:server-info:0` du disco#info du domaine et du service de
 salons ; l'image passe par le relais de leur propre serveur). Les autres logiciels XMPP affichent
@@ -180,6 +190,47 @@ les initiales du domaine.
 
 La création des salons publics et des groupes privés se règle par les droits « Créer des salons
 publics » et « Créer des groupes privés » des groupes (voir Groupes et permissions).
+
+## À l'ouverture de l'application
+
+À la première connexion sur un appareil, Dissonance s'ouvre sur **les salons du serveur**, dans le
+**salon d'accueil** choisi par l'administration (sinon le premier salon textuel de la liste). Ensuite,
+il **reprend là où on était** (dernier salon ou dernière conversation privée). Réglage par personne :
+Paramètres → « À l'ouverture de Dissonance » : reprendre là où j'étais, les salons du serveur, ou les
+messages privés. Les messages privés non lus restent signalés par le badge de l'icône d'accueil.
+
+## Liens d'invitation
+
+« **Inviter des gens** » : clic droit sur un salon, bouton 👤+ de l'en-tête d'un salon, ou menu du
+serveur (clic droit sur son icône, ou clic sur son nom au-dessus des salons). Un lien
+`https://serveur/invite/CODE` est créé aussitôt (7 jours, utilisations illimitées) ; « Modifier le
+lien » en crée un autre : de 30 minutes à jamais, de 1 à 100 utilisations ou sans limite.
+
+- **Sans compte**, le lien ouvre l'inscription avec le code déjà rempli et un encadré « alice t'invite
+  à rejoindre #général sur La Cave ». Il fonctionne même quand les inscriptions sont **sur invitation
+  seulement** ou demandent la question anti-robots ; il ne crée pas de compte quand elles sont
+  **fermées**. Le nouveau compte arrive directement dans le salon.
+- **Avec un compte**, le lien ouvre le salon ; pour un **groupe privé**, il fait aussi de la personne
+  un membre (seuls les responsables du groupe peuvent créer ces liens). Une personne bannie du salon
+  n'y entre pas.
+- Chacun retrouve **ses liens** en bas de la fenêtre (avec leurs utilisations) et peut les supprimer ;
+  l'administration (droit « Invitations ») les voit tous dans Administration → Invitations, avec leur
+  auteur et leur salon.
+- Le droit **« Inviter des gens »** (Groupes et permissions) est donné à « Tout le monde » sur les
+  nouveaux serveurs ; sur un serveur existant, cochez-le dans le groupe « Tout le monde » (ou un autre)
+  pour que les membres puissent inviter. Les administrateurs peuvent toujours.
+- Les codes font 10 caractères (≈ 57 bits) ; 25 liens encore valables au plus par personne ; la page
+  qui présente un lien (`/invite-info`) est limitée à 30 demandes par minute et par adresse.
+
+## Menus du clic droit
+
+- **Sur un salon** : marquer comme lu, ouvrir ou rejoindre, rejoindre / quitter le vocal, inviter
+  des gens, copier l'adresse du salon ; pour son responsable ou l'équipe : paramètres du salon,
+  déplacer vers une catégorie (ou l'en retirer) ; quitter le salon ; supprimer le salon.
+- **Sur le serveur** (son icône dans la barre de gauche, ou son nom au-dessus des salons) : inviter
+  des gens, tout marquer comme lu, créer un salon ou une catégorie, explorer, identité du serveur,
+  administration.
+- Les menus s'utilisent aussi au clavier (flèches, Entrée, Échap).
 
 ## Salons de conférence
 

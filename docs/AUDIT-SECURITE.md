@@ -144,7 +144,14 @@ participants.
 - OMEMO : implémentation testée contre les bibliothèques de référence (python-oldmemo,
   python-twomemo) ; signature des pré-clés vérifiée.
 
-## Fonctions ajoutées en 1.13 à 1.17 (revue de conception)
+## Fonctions ajoutées en 1.13 à 1.18 (revue de conception)
+- **Liens d'invitation (1.18)** : codes de 10 caractères tirés de `crypto/rand` (≈ 57 bits),
+  durée et nombre d'utilisations bornés côté serveur, 25 liens valables au plus par compte ;
+  `/invite-info` limité à 30 demandes par minute et par adresse et muet sur les codes invalides
+  (ni auteur ni salon) ; un lien ne crée jamais de compte quand les inscriptions sont fermées ; un
+  lien vers un groupe privé n'est créé que par ses responsables, et ne fait pas entrer une personne
+  bannie ; une utilisation comptée une seule fois par compte. Droit « Inviter des gens » retirable
+  par groupe.
 - **Assistant de premier lancement** : code de 12 caractères (≈ 59 bits) comparé à temps
   constant, tentatives limitées par adresse IP, inscriptions fermées tant que le serveur n'a pas
   d'administrateur ; plus aucun effet une fois l'administrateur créé.

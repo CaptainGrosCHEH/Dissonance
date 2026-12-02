@@ -74,7 +74,7 @@ test('salon d’un autre serveur : découverte, participation, messages dans les
   // B has a name and an icon, shared with the other Dissonance servers
   await bob.evaluate(() => window.xmppChatStore.admin.saveSettings({ extra: { server_name: 'Le serveur B', server_description: 'Chez Bob' } }));
   await bob.getByRole('button', { name: 'Administration du serveur' }).click();
-  await bob.locator('.side-scroll').getByRole('button', { name: 'Paramètres généraux', exact: true }).click();
+  await bob.locator('.side-scroll').getByRole('button', { name: 'Identité du serveur', exact: true }).click();
   await bob.locator('input[name=server-icon]').setInputFiles({ name: 'icone.png', mimeType: 'image/png', buffer: PNG });
   await bob.waitForFunction(() => window.xmppChatStore.serverIcon !== '');
   await bob.locator('.rail img.server-icon').waitFor();

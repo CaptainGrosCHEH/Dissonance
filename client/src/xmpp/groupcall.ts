@@ -1,8 +1,9 @@
 // Group voice/video rooms through the server relay.
 // Audio: microphone -> AudioWorklet (20 ms PCM) -> WebCodecs AudioEncoder (Opus) -> WebSocket.
-// Video: camera -> canvas (15 fps, <= 640 px) -> WebCodecs VideoEncoder (VP8) -> WebSocket.
+// Video: camera -> canvas (15 fps, 640 px, or 1280 px in high quality) -> WebCodecs VideoEncoder (VP8) -> WebSocket.
 // Playback: per-participant decoders; audio mixed in an AudioWorklet with a small jitter buffer.
 
+import { cameraSendWidth, openCamera, openMedia } from './media';
 import { bareJid, resourceOf, type XmppClient } from './client';
 import { MeshCall, MESH_NS } from './meshcall';
 import { Emitter } from './emitter';
@@ -183,10 +184,10 @@ export class GroupCall extends Emitter<GroupCallEvents> {
   async start(url: string, token: string) {
     const o = this.opts;
     this.audioOn = o.audio ?? true;
-    this.localStream = o.stream ?? (await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: o.echoCancellation ?? true, noiseSuppression: o.noiseSuppression ?? true, autoGainControl: o.autoGainControl ?? true, ...(o.deviceId ? { deviceId: { exact: o.deviceId } } : {}) },
-      video: !!o.video,
-    }));
+    this.localStream = o.stream ?? (await openMedia(
+      { echoCancellation: o.echoCancellation ?? true, noiseSuppression: o.noiseSuppression ?? true, autoGainControl: o.autoGainControl ?? true, ...(o.deviceId ? { deviceId: { exact: o.deviceId } } : {}) },
+      !!o.video,
+    ));
     try {
       await this.startAudio();
       await new Promise<void>((resolve, reject) => {
@@ -327,17 +328,34 @@ export class GroupCall extends Emitter<GroupCallEvents> {
     this.emit('peerState', null as any);
   }
 
+  /** Another camera chosen in the settings: used at once if the camera is on. */
+  async switchCamera() {
+    const old = this.localStream?.getVideoTracks()[0];
+    if (!old || !this.localStream) return;
+    // the old one is closed first: many cameras cannot be opened twice (Windows), or not at another size
+    old.stop();
+    const track = await openCamera();
+    track.enabled = old.enabled;
+    this.localStream.removeTrack(old);
+    this.localStream.addTrack(track);
+    if (this.videoOn && !this.screenOn && this.localVideo) {
+      this.localVideo.srcObject = new MediaStream([track]);
+      await this.localVideo.play().catch(() => {});
+      this.forceKey = true;
+    }
+    this.emit('peerState', null as any);
+  }
+
   private async startVideo(screen?: MediaStreamTrack) {
     let track = screen ?? this.localStream!.getVideoTracks()[0];
     if (!track) {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
-      track = s.getVideoTracks()[0];
+      track = await openCamera();
       this.localStream!.addTrack(track);
     }
     const st = track.getSettings();
     const w0 = st.width || 640, h0 = st.height || 480;
     // a shared screen needs more pixels than a face to stay readable
-    const tw = Math.min(screen ? 1280 : 640, w0) & ~1;
+    const tw = Math.min(screen ? 1280 : cameraSendWidth(), w0) & ~1;
     const th = Math.round((tw * h0) / w0 / 2) * 2;
     const video = document.createElement('video');
     video.muted = true;
@@ -350,7 +368,7 @@ export class GroupCall extends Emitter<GroupCallEvents> {
     canvas.height = th;
     const g = canvas.getContext('2d')!;
     this.vEnc = new VideoEncoder({ output: (c) => this.sendChunk(2, c), error: (e) => console.warn('encodeur vidéo', e) });
-    this.vEnc.configure({ codec: 'vp8', width: tw, height: th, bitrate: screen ? 1_500_000 : this.opts.videoBitrate ?? 600_000, framerate: 15, latencyMode: 'realtime' });
+    this.vEnc.configure({ codec: 'vp8', width: tw, height: th, bitrate: screen ? 1_500_000 : this.opts.videoBitrate ?? (tw > 640 ? 1_200_000 : 600_000), framerate: 15, latencyMode: 'realtime' });
     this.vTimer = setInterval(() => {
       if (!this.videoOn || !this.vEnc || this.vEnc.state !== 'configured' || this.vEnc.encodeQueueSize > 2) return;
       g.drawImage(video, 0, 0, tw, th);

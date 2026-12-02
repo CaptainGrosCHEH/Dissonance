@@ -79,3 +79,11 @@ func formMakesChannel(c RoomConfig, x *Elem) bool {
 	}
 	return pub && !members
 }
+
+// welcomeRoom: where new members and first logins arrive ("" = the first text room of the list).
+func (srv *Server) welcomeRoom() string {
+	if r := srv.store.Rooms[srv.setting("welcome_room")]; r != nil && r.Config.Public && !r.Config.MembersOnly {
+		return srv.roomJID(r)
+	}
+	return ""
+}

@@ -2,6 +2,7 @@
 // with ringing on all devices via Jingle Message Initiation (XEP-0353),
 // STUN/TURN discovery via XEP-0215. Interoperable with Conversations, Dino, Movim, Monal.
 
+import { openMedia, openCamera } from './media';
 import { bareJid, type XmppClient } from './client';
 import { newId } from './connection';
 import { Emitter } from './emitter';
@@ -115,6 +116,21 @@ export class Call extends Emitter<CallEvents> {
     this.emit('state', this.state);
   }
 
+  /** Another camera chosen in the settings: replaces the picture sent, without renegotiation. */
+  async switchCamera() {
+    const old = this.localStream?.getVideoTracks()[0];
+    if (!old || !this.localStream) return;
+    // the old one is closed first: many cameras cannot be opened twice (Windows), or not at another size
+    old.stop();
+    const track = await openCamera();
+    track.enabled = old.enabled;
+    const sender = this.pc?.getSenders().find((s) => s.track === old) ?? (this as any)._videoSender;
+    if (sender && !this.screenOn) await sender.replaceTrack(track);
+    this.localStream.removeTrack(old);
+    this.localStream.addTrack(track);
+    this.emit('state', this.state);
+  }
+
   /** @internal */ stopScreen() {
     this.screenSrc?.stop();
   }
@@ -204,7 +220,7 @@ export class CallManager extends Emitter<ManagerEvents> {
     this.calls.set(sid, call);
     this.emit('call', call);
     try {
-      call.localStream = opts.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: true, video: !!opts.video }));
+      call.localStream = opts.stream ?? (await openMedia(true, !!opts.video));
     } catch (e) {
       this.end(call, 'media-error');
       throw e;
@@ -316,7 +332,7 @@ export class CallManager extends Emitter<ManagerEvents> {
     if (call.direction !== 'incoming' || call.state !== 'ringing') return;
     try {
       const video = opts.video ?? call.video;
-      call.localStream = opts.stream ?? (await navigator.mediaDevices.getUserMedia({ audio: true, video }));
+      call.localStream = opts.stream ?? (await openMedia(true, video));
     } catch (e) {
       this.reject(call);
       throw e;
