@@ -1,7 +1,7 @@
 {
   "name": "dissonance-desktop",
   "productName": "Dissonance",
-  "version": "1.18.0",
+  "version": "1.18.1",
   "description": "Application de bureau de Dissonance (Windows, Linux) : fenêtre dédiée, icône dans la zone de notification, démarrage avec le système, appuyer-pour-parler global.",
   "main": "src/main.js",
   "author": "Dissonance",

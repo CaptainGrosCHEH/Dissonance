@@ -3,6 +3,24 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les numéros suivent
 `majeure.mineure.correctif`.
 
+## 1.18.1 — 2026-12-02
+
+**Ajouté**
+- **Stream Management (XEP-0198)** pour les applications XMPP (TCP 5222/5223) et WebSocket :
+  accusés de réception (`<r/>`, `<a/>`) et **reprise de session**. Quand la connexion d'un téléphone
+  coupe (changement de réseau, mise en veille), sa session reste en ligne jusqu'à 5 minutes ;
+  l'application se reconnecte avec `<resume/>` et retrouve sa ressource, ses salons, sa présence et
+  tous les messages qu'elle n'avait pas confirmés. Sans reprise dans le délai, les messages non
+  confirmés vont aux autres appareils ou sont gardés pour la prochaine connexion.
+- Les notifications (Web Push et XEP-0357) partent aussi quand le seul appareil connecté est une
+  session en attente de reprise : le téléphone est réveillé et se reconnecte.
+- Administration → Connexions : les sessions « en attente de reprise » sont signalées.
+
+**Modifié**
+- Une session fermée volontairement (`</stream:stream>`, `<close/>`) ou par l'administration
+  (exclusion, mot de passe changé, adresse bannie, mot de passe d'application révoqué) ne peut pas
+  être reprise.
+
 ## 1.18 — 2026-12-02
 
 **Ajouté**
@@ -18,6 +36,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les
 - **Menu du serveur** : clic droit sur son icône dans la barre de gauche, ou clic sur son nom
   au-dessus des salons (inviter, tout marquer comme lu, créer un salon ou une catégorie, identité du
   serveur, administration).
+- **Notifications push des applications XMPP (XEP-0357)** : Conversations, Monal, Siskin… reçoivent
+  une notification par leur service quand un message, un appel, une invitation ou une demande de
+  contact arrive alors qu'aucun appareil n'est connecté (fédération requise). Contenu réglable par
+  l'administration : nombre de messages seulement (par défaut), expéditeur, ou expéditeur et texte.
+  Inscription retirée si le service la refuse.
 - **Ouverture sur les salons du serveur** : première connexion dans le **salon d'accueil** (réglable
   par l'administration), puis reprise là où on était. Réglage « À l'ouverture de Dissonance » :
   dernier endroit, salons du serveur ou messages privés.

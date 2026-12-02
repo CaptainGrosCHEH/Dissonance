@@ -63,6 +63,8 @@ type UserSecurity struct {
 	LastIP      string        `json:"lastIp,omitempty"`
 	// devices that skip the code (checked "remember this device"), SHA-256 of their token
 	Trusted []TrustedDevice `json:"trusted,omitempty"`
+	// XMPP applications registered for push notifications (xmpppush.go, XEP-0357)
+	XmppPush []XmppPushReg `json:"xmppPush,omitempty"`
 	// e-mail confirmation at sign-up (verify.go)
 	Unverified bool   `json:"unverified,omitempty"`
 	VerifyHash string `json:"verifyHash,omitempty"` // SHA-256 of the link's token
@@ -228,7 +230,7 @@ func (srv *Server) setPassword(u *User, pw string, keep *Session) {
 	for _, sess := range srv.sessions[u.Name+"@"+srv.domain] {
 		if sess != keep {
 			sess.SendElem(E("error", nsStreams).Add(E("not-authorized", nsStreamE), E("text", nsStreamE).T("mot de passe changé")))
-			go sess.ws.Close()
+			sess.terminateLocked()
 		}
 	}
 }
@@ -434,7 +436,7 @@ func (srv *Server) handleAccountIQ(s *Session, el *Elem, q *Elem) {
 				// sessions opened with it are closed
 				for _, sess := range srv.sessions[s.bare()] {
 					if sess.appPass == a.Name {
-						go sess.ws.Close()
+						sess.terminateLocked()
 					}
 				}
 				break

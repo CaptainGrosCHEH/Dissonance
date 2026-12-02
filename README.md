@@ -104,9 +104,9 @@ ejabberd, jabber.fr…) et chiffrer leurs messages avec **OMEMO**.
 
 RFC 6120/6121/7395 (XMPP, WebSocket), SASL SCRAM-SHA-256/SHA-1, XEP-0030, 0045 (salons), 0066,
 0077 (inscription), 0084 (avatars), 0085 (« écrit… »), 0156, 0163 (PEP), 0166/0167/0176/
-0320/0338/0339/0353 (appels Jingle), 0184 (accusés de réception), 0199, 0201 (fils),
+0320/0338/0339/0353 (appels Jingle), 0184 (accusés de réception), 0198 (reprise de session), 0199, 0201 (fils),
 0203, 0215 (STUN/TURN), 0220 (Dialback), 0280 (carbons), 0308 (correction), 0313 (archive), 0333
-(lu), 0359, 0363 (envoi de fichiers), 0384 (OMEMO 0.3 et 2), 0402 (favoris), 0420 (SCE), 0421,
+(lu), 0357 (notifications push des applications XMPP), 0359, 0363 (envoi de fichiers), 0384 (OMEMO 0.3 et 2), 0402 (favoris), 0420 (SCE), 0421,
 0424/0425 (suppression, modération), 0444 (réactions), 0454 (fichiers chiffrés), 0461 (réponses).
 </details>
 

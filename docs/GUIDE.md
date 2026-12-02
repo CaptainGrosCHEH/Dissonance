@@ -73,6 +73,30 @@ Exige HTTPS ; sur iPhone/iPad (iOS 16.4+), l'application doit d'abord être ajou
 d'accueil. La clé du serveur (`vapid.pem`) est créée à côté des données : la conserver, sinon les
 abonnements devront être refaits. Options : `-push=false`, `-push-contact mailto:vous@exemple.fr`.
 
+**Notifications des applications XMPP (XEP-0357)** : Conversations, Monal, Siskin… s'inscrivent
+d'elles-mêmes (le compte annonce `urn:xmpp:push:0`). Quand quelque chose arrive alors qu'aucun
+appareil n'est connecté (message privé, appel, message de groupe privé, invitation, demande de
+contact), le serveur publie une notification à leur service (par exemple `p2.siacs.eu` pour
+Conversations), qui réveille le téléphone par Apple ou Google. Ce service est sur un autre serveur :
+**la fédération doit être activée** (`-federation`). Par défaut la notification ne contient que le
+nombre de messages en attente ; Administration → Paramètres généraux permet d'y ajouter l'expéditeur,
+ou l'expéditeur et le début du message (ils passent alors par ce service tiers), ou de désactiver la
+fonction. Une inscription refusée par le service (nœud inconnu, accès refusé) est retirée
+automatiquement ; 10 inscriptions au plus par compte ; une notification par seconde au plus par
+application lors d'une rafale. Les publish-options (secret de l'application) sont transmises telles
+quelles.
+
+**Reprise de session (XEP-0198, Stream Management)** : les applications qui la gèrent (Conversations,
+Monal, Siskin, Gajim, Dino…) l'activent toutes seules. Quand la connexion d'un téléphone coupe sans
+fermeture propre (changement de réseau, veille), la session reste « en ligne » jusqu'à 5 minutes
+(moins si l'application le demande) : les messages qui arrivent sont gardés, et les notifications
+(Web Push, XEP-0357) réveillent le téléphone. En se reconnectant, l'application reprend la même
+session (même ressource, mêmes salons) et reçoit tout ce qu'elle n'avait pas confirmé. Si elle ne
+revient pas à temps, la session se termine normalement et ses messages non confirmés sont remis aux
+autres appareils, ou gardés pour la prochaine connexion. Une session fermée volontairement ou par
+l'administration n'est jamais reprise. Administration → Connexions marque les sessions « en attente
+de reprise ». Au-delà de 5000 messages jamais confirmés, la session est coupée.
+
 **Chiffrement de bout en bout (OMEMO)**, **amis**, **émojis et réactions**, **partage d'écran**,
 **fédération** avec les autres serveurs XMPP, **administration** et **capacité** : voir les sections
 dédiées plus bas.

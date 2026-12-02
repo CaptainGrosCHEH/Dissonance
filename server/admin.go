@@ -561,15 +561,19 @@ func (srv *Server) handleAdminIQ(s *Session, el *Elem, q *Elem) {
 				if sess.tcp != nil {
 					kind = "app"
 				}
-				res.Add(E("session", nsAdmin, "user", sess.user, "resource", sess.resource, "ip", sess.ip, "kind", kind,
-					"since", sess.since.UTC().Format(time.RFC3339), "app-password", sess.appPass))
+				e := E("session", nsAdmin, "user", sess.user, "resource", sess.resource, "ip", sess.ip, "kind", kind,
+					"since", sess.since.UTC().Format(time.RFC3339), "app-password", sess.appPass)
+				if sess.detached { // connection lost, waiting to be resumed (XEP-0198)
+					e.SetAttr("waiting", "1")
+				}
+				res.Add(e)
 			}
 		}
 		s.SendElem(iqResult(el, srv.domain).Add(res))
 
 	case q.Name == "kick-session" && typ == "set":
 		if sess := srv.sessions[strings.ToLower(q.Attr("name"))+"@"+srv.domain][q.Attr("resource")]; sess != nil {
-			go sess.ws.Close()
+			sess.terminateLocked()
 			act("session fermée : " + sess.full())
 		}
 		ok()
@@ -803,7 +807,7 @@ func (srv *Server) adminStats() []*Elem {
 func (srv *Server) kickUser(name, reason string) {
 	for _, sess := range srv.sessions[name+"@"+srv.domain] {
 		sess.SendElem(E("error", nsStreams).Add(E("policy-violation", nsStreamE), E("text", nsStreamE).T(reason)))
-		go sess.ws.Close()
+		sess.terminateLocked()
 	}
 }
 
@@ -920,6 +924,8 @@ var adminSettingDefs = []settingDef{
 	{key: "server_name", kind: "text"},
 	{key: "server_description", kind: "text"},
 	{key: "welcome_room", kind: "text"},
+	{key: "xmpp_push", kind: "choice", choices: []string{"1", "0"}},
+	{key: "xmpp_push_content", kind: "choice", choices: []string{"none", "sender", "body"}},
 	{key: "room_creation", kind: "choice", choices: []string{"all", "staff"}},
 	{key: "participants_days", kind: "choice", choices: []string{"0", "7", "30", "90", "180", "365", "off"}},
 	{key: "automod", kind: "choice", choices: []string{"0", "1"}},
@@ -987,7 +993,7 @@ func (srv *Server) applyAdminSetting(key, value string) error {
 				for _, m := range srv.sessions {
 					for _, sess := range m {
 						if srv.ipBanned(sess.ip) {
-							go sess.ws.Close()
+							sess.terminateLocked()
 						}
 					}
 				}

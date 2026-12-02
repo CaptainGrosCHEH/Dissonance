@@ -264,11 +264,13 @@ func truncate(s string, n int) string {
 
 // pushTo notifies a local user who has no connected device. Caller holds srv.mu.
 func (srv *Server) pushTo(username string, payload pushPayload, urgency string) {
+	srv.xmppPushNotify(username, payload) // XMPP applications (XEP-0357)
 	if srv.pusher == nil {
 		return
 	}
 	u := srv.store.Users[username]
-	if u == nil || len(u.Push) == 0 || len(srv.availableResources(username+"@"+srv.domain)) > 0 {
+	// a session waiting to be resumed (XEP-0198) counts as not connected: the push wakes the phone
+	if u == nil || len(u.Push) == 0 || len(srv.attachedResources(username+"@"+srv.domain)) > 0 {
 		return
 	}
 	subs := append([]PushSub(nil), u.Push...)

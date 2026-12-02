@@ -26,8 +26,13 @@ type Server struct {
 	allowRegister bool
 	admins        []string // accounts given with -admins
 	s2s           *S2S     // federation with other XMPP servers (nil = disabled)
-	store         *Store
-	sessions      map[string]map[string]*Session // bare -> resource -> session
+	// push of the XMPP applications (xmpppush.go): answers awaited, last notification per application
+	xpushPending map[string]xpushWait
+	// resumable sessions by Stream Management id (sm.go)
+	smSessions map[string]*Session
+	xpushLast  map[string]time.Time
+	store      *Store
+	sessions   map[string]map[string]*Session // bare -> resource -> session
 	// people of other servers in our rooms (federation), by full JID
 	remoteSessions map[string]*Session
 
@@ -48,7 +53,8 @@ type Server struct {
 }
 
 func NewServer(domain string, store *Store, allowRegister bool) *Server {
-	return &Server{domain: domain, mucDomain: "conference." + domain, uploadDomain: "upload." + domain, store: store, allowRegister: allowRegister, sessions: map[string]map[string]*Session{}, limits: newLimiter()}
+	return &Server{domain: domain, mucDomain: "conference." + domain, uploadDomain: "upload." + domain, store: store, allowRegister: allowRegister, sessions: map[string]map[string]*Session{}, limits: newLimiter(),
+		xpushPending: map[string]xpushWait{}, xpushLast: map[string]time.Time{}, smSessions: map[string]*Session{}}
 }
 
 // ---------- JIDs ----------
@@ -319,6 +325,8 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 		s.SendElem(iqResult(el, from))
 	case q.NS == nsSession && typ == "set":
 		s.SendElem(iqResult(el, from))
+	case q.NS == nsPush && (q.Name == "enable" || q.Name == "disable"):
+		srv.handleXmppPushIQ(s, el, q)
 	case q.NS == nsCarbons && typ == "set" && (q.Name == "enable" || q.Name == "disable"):
 		s.carbons = q.Name == "enable"
 		s.SendElem(iqResult(el, from))
@@ -333,6 +341,9 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 			for _, f := range pepFeatures {
 				res.Add(E("feature", nsDiscoI, "var", f))
 			}
+			if srv.xmppPushOn() {
+				res.Add(E("feature", nsDiscoI, "var", nsPush))
+			}
 		} else {
 			res.Add(E("identity", nsDiscoI, "category", "server", "type", "im", "name", "Dissonance"))
 			for _, f := range []string{nsDiscoI, nsDiscoT, nsRoster, nsPing, nsCarbons, nsPrivate, nsExtDisco, "msgoffline"} {
@@ -340,6 +351,9 @@ func (srv *Server) handleServerIQ(s *Session, el *Elem, to JID) {
 			}
 			if len(srv.perms(s.user)) > 0 {
 				res.Add(E("feature", nsDiscoI, "var", nsAdmin)) // administrator, or a server role
+			}
+			if srv.xmppPushOn() {
+				res.Add(E("feature", nsDiscoI, "var", nsPush))
 			}
 			res.Add(srv.serverInfoForm(), srv.myPermsForm(s.user))
 		}
@@ -689,7 +703,8 @@ func (srv *Server) handleMessage(s *Session, el *Elem) {
 			}
 		}
 	}
-	if len(delivered) == 0 {
+	if len(delivered) == 0 || allHibernating(delivered) {
+		// nobody connected, or only sessions waiting to be resumed (XEP-0198): wake the phones
 		if prop := el.Child("propose", "urn:xmpp:jingle-message:0"); prop != nil {
 			video := false
 			for _, d := range prop.Children {
@@ -706,6 +721,8 @@ func (srv *Server) handleMessage(s *Session, el *Elem) {
 		if body := pushBody(el); body != "" && (typ == "chat" || typ == "normal" || typ == "") {
 			srv.pushTo(to.Local, pushPayload{Type: "message", Title: srv.displayName(s.user), Body: truncate(body, 140), Tag: "dm:" + s.bare(), URL: "/#dm:" + s.bare()}, "high")
 		}
+	}
+	if len(delivered) == 0 {
 		if (typ == "chat" || typ == "normal" || typ == "") && hasContent(el) && el.Child("no-store", nsHints) == nil {
 			off := el.Copy()
 			off.Add(E("delay", nsDelay, "from", srv.domain, "stamp", time.Now().UTC().Format("2006-01-02T15:04:05.000Z")))

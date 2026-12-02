@@ -131,7 +131,8 @@ func (srv *Server) runC2S(c net.Conn, direct bool) {
 	}
 	s := newSession(srv, t, ip)
 	s.tcp = t
-	defer s.end()
+	gen := 0
+	defer loopEnd(&s, &gen)()
 	go s.writer()
 	reader := newStreamReader(t.conn, !t.secure)
 	for {
@@ -159,6 +160,10 @@ func (srv *Server) runC2S(c net.Conn, direct bool) {
 			}
 			el, err := reader.next()
 			if err != nil {
+				if err == errStreamClosed {
+					s.noResume.Store(true) // </stream:stream>: closed on purpose, no hibernation
+					s.Send("</stream:stream>")
+				}
 				return
 			}
 			switch {
@@ -188,6 +193,14 @@ func (srv *Server) runC2S(c net.Conn, direct bool) {
 				el.NS = convertClientNS(el.NS)
 				if !s.handle(el) {
 					return
+				}
+				if s.resumedInto != nil { // <resume/>: this connection now serves the old session
+					next := s.resumedInto
+					s.resumedInto = nil
+					s = next
+					s.qmu.Lock()
+					gen = s.gen
+					s.qmu.Unlock()
 				}
 				if s.restart {
 					// after authentication, the client opens a new stream; nothing is read ahead

@@ -10,7 +10,7 @@
 - [ ] Premier dépôt :
   ```sh
   git init -b main && git add . && git status   # relire la liste !
-  git commit -m "Dissonance 1.18"
+  git commit -m "Dissonance 1.18.1"
   git remote add origin https://github.com/CaptainGrosCHEH/Dissonance.git && git push -u origin main
   ```
 
@@ -44,7 +44,7 @@ En anglais, si vous visez un public international :
 
 ## 4. Première release
 
-**Releases → Draft a new release** → tag `v1.18` → titre « Dissonance 1.18 ». Le workflow
+**Releases → Draft a new release** → tag `v1.18.1` → titre « Dissonance 1.18.1 ». Le workflow
 construit et joint les binaires automatiquement. Texte proposé :
 
 > Première version publique.
@@ -53,7 +53,7 @@ construit et joint les binaires automatiquement. Texte proposé :
 > `dissonance-linux-arm64` (Raspberry Pi 4/5). Lancer : l'assistant de premier lancement s'ouvre
 > dans le navigateur (code d'installation affiché dans la console).
 >
-> **Application de bureau** : `Dissonance-1.18.0-win-x64.exe` / `…-portable.exe` / `…-win-x64.zip`
+> **Application de bureau** : `Dissonance-1.18.1-win-x64.exe` / `…-portable.exe` / `…-win-x64.zip`
 > (Windows), `…-linux-x86_64.AppImage`, `…-linux-amd64.deb`, `…-linux-x64.tar.gz` (Linux).
 >
 > Interface en français et en anglais (autres langues ajoutables), audit de sécurité

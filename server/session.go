@@ -71,6 +71,14 @@ type Session struct {
 	directed  map[string]bool // directed presences sent to other servers (rooms there), by full JID
 
 	remote string // set for a person of another server in our rooms: full JID, stanzas go out by federation
+
+	// Stream Management (sm.go)
+	sm          smState     // counters and unacknowledged stanzas (guarded by qmu)
+	detached    bool        // connection lost, waiting to be resumed (guarded by srv.mu and qmu)
+	hibernate   *time.Timer // end of the wait (guarded by srv.mu)
+	gen         int         // changes when the session moves to another connection (guarded by qmu)
+	noResume    atomic.Bool // closed on purpose (</stream>, kicked…): no hibernation
+	resumedInto *Session    // set by <resume/>: the reading loop continues with that session
 }
 
 // loginTimeout: a connection that has not logged in (password, second factor, bind) by then is
@@ -114,6 +122,11 @@ func (s *Session) Send(x string) {
 	}
 	s.qmu.Lock()
 	defer s.qmu.Unlock()
+	if s.sm.enabled || s.detached {
+		if !s.smOutgoing(x) {
+			return
+		}
+	}
 	if s.qclosed {
 		return
 	}
@@ -140,43 +153,74 @@ func (s *Session) closeQueue() {
 }
 
 func (s *Session) writer() {
+	s.qmu.Lock()
+	gen, ws := s.gen, s.ws
+	s.qmu.Unlock()
 	for {
 		s.qmu.Lock()
-		for len(s.queue) == 0 && !s.qclosed {
+		for len(s.queue) == 0 && !s.qclosed && s.gen == gen {
 			s.qcond.Wait()
 		}
-		if len(s.queue) == 0 {
+		if len(s.queue) == 0 || s.gen != gen {
 			s.qmu.Unlock()
-			return
+			return // closed, or the session moved to another connection (resumed)
 		}
 		batch := s.queue
 		s.queue = nil
 		s.qbytes = 0
 		s.writing = true
 		s.qmu.Unlock()
-		err := s.ws.WriteTexts(batch)
+		err := ws.WriteTexts(batch)
 		s.qmu.Lock()
 		s.writing = false
+		same := s.gen == gen
 		s.qmu.Unlock()
 		if err != nil {
-			s.ws.Close()
-			s.closeQueue()
+			ws.Close()
+			if same {
+				s.closeQueue()
+			}
 			return
 		}
 	}
 }
 
-func (s *Session) end() {
+// end: the connection of this reading loop is over (gen: the session's connection it served).
+// A resumable session hibernates instead of ending (sm.go).
+func (s *Session) end(gen int) {
 	s.srv.mu.Lock()
-	s.srv.unbind(s)
+	s.qmu.Lock()
+	current := s.gen == gen
+	resumable := s.sm.resumable && s.bound && !s.noResume.Load()
+	ws := s.ws
+	s.qmu.Unlock()
+	if !current { // resumed on another connection meanwhile: nothing to end
+		s.srv.mu.Unlock()
+		return
+	}
+	if resumable && !s.detached {
+		s.detachLocked()
+		s.srv.mu.Unlock()
+		return
+	}
+	if !s.detached {
+		s.srv.endSessionLocked(s)
+	}
 	s.srv.mu.Unlock()
 	s.closeQueue()
-	s.ws.Close()
+	ws.Close()
+}
+
+// loopEnd: what a reading loop calls when its connection ends: the session it serves now (after a
+// resumption, the resumed one) with the connection generation it took over.
+func loopEnd(s **Session, gen *int) func() {
+	return func() { (*s).end(*gen) }
 }
 
 // run: a WebSocket session (RFC 7395).
 func (s *Session) run(ws *WSConn) {
-	defer s.end()
+	gen := 0
+	defer loopEnd(&s, &gen)()
 	go s.writer()
 	ws.ReadTimeout = 2 * time.Minute
 	stop := make(chan struct{})
@@ -199,10 +243,19 @@ func (s *Session) run(ws *WSConn) {
 		if !s.handle(el) {
 			return
 		}
+		if s.resumedInto != nil { // <resume/>: this connection now serves the old session
+			next := s.resumedInto
+			s.resumedInto = nil
+			s = next
+			s.qmu.Lock()
+			gen = s.gen
+			s.qmu.Unlock()
+		}
 	}
 }
 
 func (s *Session) streamError(cond string) {
+	s.noResume.Store(true)
 	if s.tcp != nil {
 		s.Send(`<stream:error><` + cond + ` xmlns='urn:ietf:params:xml:ns:xmpp-streams'/></stream:error></stream:stream>`)
 		return
@@ -248,6 +301,7 @@ func (s *Session) features() *Elem {
 	case !s.bound:
 		f.Add(E("bind", nsBind))
 		f.Add(E("session", nsSession).Add(E("optional", nsSession)))
+		f.Add(E("sm", nsSM)) // XEP-0198: resume a previous session, or enable after binding
 	}
 	return f
 }
@@ -265,6 +319,7 @@ func (s *Session) handle(el *Elem) bool {
 			s.sendFeatures()
 			return true
 		case "close":
+			s.noResume.Store(true) // closed on purpose: no hibernation
 			s.SendElem(E("close", nsFraming))
 			return false
 		}
@@ -274,6 +329,14 @@ func (s *Session) handle(el *Elem) bool {
 		return s.handlePreAuth(el)
 	}
 	if !s.bound {
+		if el.NS == nsSM && el.Name == "resume" && !s.needOTP {
+			s.resume(el)
+			return true
+		}
+		if el.NS == nsSM {
+			s.Send("<failed xmlns='" + nsSM + "'><unexpected-request xmlns='" + nsStanzas + "'/></failed>")
+			return true
+		}
 		if el.Name == "iq" && el.NS == nsClient && el.Child("verify", ns2FA) != nil {
 			s.handleVerify(el)
 			return true
@@ -303,13 +366,17 @@ func (s *Session) handle(el *Elem) bool {
 		s.streamError("not-authorized")
 		return false
 	}
+	if el.NS == nsSM {
+		return s.handleSM(el)
+	}
 	if el.NS != nsClient || (el.Name != "iq" && el.Name != "message" && el.Name != "presence") {
 		s.streamError("unsupported-stanza-type")
 		return false
 	}
 	s.srv.mu.Lock()
-	defer s.srv.mu.Unlock()
 	s.srv.handleStanza(s, el)
+	s.srv.mu.Unlock()
+	s.smCounted()
 	return true
 }
 

@@ -217,6 +217,9 @@ func attrOf(st xml.StartElement, name string) string {
 	return ""
 }
 
+// errStreamClosed: the other side ended the stream on purpose (</stream:stream>).
+var errStreamClosed = errors.New("flux fermé")
+
 // next reads the next top-level element of the stream.
 func (sr *streamReader) next() (*Elem, error) {
 	var stack []*Elem
@@ -252,7 +255,7 @@ func (sr *streamReader) next() (*Elem, error) {
 			stack = append(stack, el)
 		case xml.EndElement:
 			if len(stack) == 0 {
-				return nil, io.EOF // </stream:stream>
+				return nil, errStreamClosed // </stream:stream>
 			}
 			el := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
@@ -867,6 +870,10 @@ func (srv *Server) routeInbound(el *Elem) {
 		return
 	}
 	bare := to.Bare()
+	// answer of a push service to a notification (xmpppush.go)
+	if el.Name == "iq" && (typ == "result" || typ == "error") && to.Resource == "" && strings.HasPrefix(el.Attr("id"), "xpush-") && srv.xmppPushAnswer(el) {
+		return
+	}
 	if blocks(user, from) { // blocked by this account (XEP-0191)
 		if (el.Name == "iq" && (typ == "get" || typ == "set")) || (el.Name == "message" && typ != "error" && typ != "groupchat") {
 			reply(stanzaError(el, "cancel", "service-unavailable"))
@@ -926,10 +933,12 @@ func (srv *Server) routeInbound(el *Elem) {
 			m.SetAttr("to", r.full())
 			r.SendElem(m)
 		}
-		if len(targets) == 0 {
+		if len(targets) == 0 || allHibernating(targets) {
 			if body := pushBody(el); body != "" && (typ == "chat" || typ == "normal" || typ == "") {
 				srv.pushTo(to.Local, pushPayload{Type: "message", Title: from.Bare(), Body: truncate(body, 140), Tag: "dm:" + from.Bare(), URL: "/#dm:" + from.Bare()}, "high")
 			}
+		}
+		if len(targets) == 0 {
 			if (typ == "chat" || typ == "normal" || typ == "") && hasContent(el) && el.Child("no-store", nsHints) == nil {
 				off := el.Copy()
 				off.Add(E("delay", nsDelay, "from", srv.domain, "stamp", time.Now().UTC().Format("2006-01-02T15:04:05.000Z")))

@@ -107,9 +107,9 @@ encrypt their messages with **OMEMO**.
 
 RFC 6120/6121/7395 (XMPP, WebSocket), SASL SCRAM-SHA-256/SHA-1, XEP-0030, 0045 (rooms), 0066,
 0077 (registration), 0084 (avatars), 0085 (typing), 0156, 0163 (PEP), 0166/0167/0176/
-0320/0338/0339/0353 (Jingle calls), 0184 (delivery receipts), 0199, 0201 (threads),
+0320/0338/0339/0353 (Jingle calls), 0184 (delivery receipts), 0198 (stream resumption), 0199, 0201 (threads),
 0203, 0215 (STUN/TURN), 0220 (Dialback), 0280 (carbons), 0308 (correction), 0313 (archive), 0333
-(read markers), 0359, 0363 (file upload), 0384 (OMEMO 0.3 and 2), 0402 (bookmarks), 0420 (SCE),
+(read markers), 0357 (push notifications for XMPP apps), 0359, 0363 (file upload), 0384 (OMEMO 0.3 and 2), 0402 (bookmarks), 0420 (SCE),
 0421, 0424/0425 (retraction, moderation), 0444 (reactions), 0454 (encrypted files), 0461 (replies).
 </details>
 

@@ -19,7 +19,7 @@ export interface AdminUser {
   lastLogin: string;
   lastIp: string;
 }
-export interface AdminSession { user: string; resource: string; ip: string; kind: 'web' | 'app'; since: string; appPassword: string }
+export interface AdminSession { user: string; resource: string; ip: string; kind: 'web' | 'app'; since: string; appPassword: string; waiting: boolean }
 export interface AdminReport {
   id: string; stamp: string; reporter: string; reason: string; room: string; nick: string; jid: string; stanzaId: string;
   status: string; handled: string; text: string; body: string;
@@ -208,7 +208,7 @@ export class AdminClient {
   async sessions(): Promise<AdminSession[]> {
     return childrenOf(await this.call('get', 'sessions'), 'session').map((s) => ({
       user: s.getAttribute('user') ?? '', resource: s.getAttribute('resource') ?? '', ip: s.getAttribute('ip') ?? '',
-      kind: s.getAttribute('kind') === 'app' ? 'app' : 'web', since: s.getAttribute('since') ?? '', appPassword: s.getAttribute('app-password') ?? '',
+      kind: s.getAttribute('kind') === 'app' ? 'app' : 'web', since: s.getAttribute('since') ?? '', appPassword: s.getAttribute('app-password') ?? '', waiting: s.getAttribute('waiting') === '1',
     }));
   }
   kickSession(name: string, resource: string) {

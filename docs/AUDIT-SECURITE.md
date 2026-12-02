@@ -145,6 +145,18 @@ participants.
   python-twomemo) ; signature des pré-clés vérifiée.
 
 ## Fonctions ajoutées en 1.13 à 1.18 (revue de conception)
+- **Reprise de session XEP-0198 (1.18.1)** : identifiant de reprise aléatoire de 144 bits, utilisable
+  seulement après une nouvelle authentification complète (mot de passe, double authentification)
+  du même compte ; jamais après une fermeture volontaire ou une exclusion par l'administration
+  (mot de passe changé, adresse bannie, mot de passe d'application révoqué) ; attente bornée à
+  5 minutes, 5000 stanzas non confirmées au plus par session ; une connexion encore ouverte est
+  remplacée par celle qui reprend (une seule à la fois).
+- **Notifications XEP-0357 (1.18)** : par défaut, le service tiers ne reçoit que le nombre de
+  messages en attente (ni expéditeur ni texte, comme mod_cloud_notify de Prosody) ; service de ce
+  même serveur ou domaine bloqué refusés ; 10 inscriptions par compte, publish-options limitées à
+  4 Kio ; erreurs définitives du service : inscription retirée (seules les réponses de la JID
+  inscrite et d'identifiant attendu sont prises en compte) ; une notification par seconde et par
+  application.
 - **Liens d'invitation (1.18)** : codes de 10 caractères tirés de `crypto/rand` (≈ 57 bits),
   durée et nombre d'utilisations bornés côté serveur, 25 liens valables au plus par compte ;
   `/invite-info` limité à 30 demandes par minute et par adresse et muet sur les codes invalides

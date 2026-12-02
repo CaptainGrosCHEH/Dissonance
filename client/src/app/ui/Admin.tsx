@@ -413,9 +413,24 @@ function Settings() {
       e.preventDefault();
       const { registration: _r, ...rest } = s;
       void run(async () => (setS(await store.admin.saveSettings({ ...rest, extra: { archive_days: s.extra.archive_days ?? '', archive_user_max: s.extra.archive_user_max ?? '', archive_room_max: s.extra.archive_room_max ?? '', metrics_token: s.extra.metrics_token ?? '', link_previews: s.extra.link_previews ?? '',
-        participants_days: s.extra.participants_days || '0' } })), await store.refreshServerConfig()), t("Paramètres enregistrés"));
+        participants_days: s.extra.participants_days || '0', xmpp_push: s.extra.xmpp_push || '1', xmpp_push_content: s.extra.xmpp_push_content || 'none' } })), await store.refreshServerConfig()), t("Paramètres enregistrés"));
     }}>
       <p className="muted">{t("Le nom, l’icône et le salon d’accueil du serveur sont dans")}{" "}<button type="button" className="link" onClick={() => store.openAdmin('identity')}>{t("Identité du serveur")}</button>.</p>
+      <fieldset>
+        <legend>{t("Notifications des applications XMPP (XEP-0357)")}</legend>
+        <p className="muted small">{t("Conversations, Monal, Siskin… réveillent le téléphone par leur service de notifications quand un message arrive alors que l’application est fermée. Ce service est sur un autre serveur : la fédération doit être activée. L’application Dissonance utilise les notifications du navigateur, indépendantes de ce réglage.")}</p>
+        <label>{t("Notifications des applications XMPP")}<select name="xmpp-push" value={s.extra.xmpp_push || '1'} onChange={(e: any) => setX('xmpp_push', e.target.value)}>
+            <option value="1">{t("activées")}</option>
+            <option value="0">{t("désactivées")}</option>
+          </select>
+        </label>
+        <label>{t("Contenu envoyé au service de notifications")}<select name="xmpp-push-content" value={s.extra.xmpp_push_content || 'none'} onChange={(e: any) => setX('xmpp_push_content', e.target.value)}>
+            <option value="none">{t("rien d’autre que le nombre de messages (recommandé)")}</option>
+            <option value="sender">{t("l’expéditeur")}</option>
+            <option value="body">{t("l’expéditeur et le début du message")}</option>
+          </select>
+        </label>
+      </fieldset>
       <fieldset>
         <legend>{t("Membres hors ligne des salons publics")}</legend>
         <label>{t("Les personnes non connectées restent dans la liste des membres")}<select name="participants-days" value={s.extra.participants_days || '0'} onChange={(e: any) => setX('participants_days', e.target.value)}>
@@ -642,7 +657,7 @@ function Sessions() {
             {data?.map((c) => (
               <tr key={c.user + '/' + c.resource} data-session={c.user}>
                 <td><b>{c.user}</b></td>
-                <td>{c.kind === 'app' ? t("Application XMPP") : t("Navigateur")} <span className="muted small">{c.resource}{c.appPassword ? t(" · mot de passe « {appPassword} »", { appPassword: c.appPassword }) : ''}</span></td>
+                <td>{c.kind === 'app' ? t("Application XMPP") : t("Navigateur")} <span className="muted small">{c.resource}{c.appPassword ? t(" · mot de passe « {appPassword} »", { appPassword: c.appPassword }) : ''}</span>{c.waiting ? <span className="tag" title={t("Connexion perdue : la session attend que l’application se reconnecte (jusqu’à 5 minutes).")}>{t("en attente de reprise")}</span> : null}</td>
                 <td><code>{c.ip}</code></td>
                 <td className="small">{when(c.since)}</td>
                 <td className="row-actions">
