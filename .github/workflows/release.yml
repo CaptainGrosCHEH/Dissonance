@@ -23,7 +23,7 @@ jobs:
         options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-retries=20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with: { go-version: "stable" }
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
